@@ -21,7 +21,7 @@ def fetch_json(url):
 
 def get_weather():
     url = (
-        "https://open-meteo.com?"
+        "https://api." + "open-meteo.com?"
         "latitude=42.9337&longitude=-72.2781"
         "&current=temperature_2m,precipitation,wind_speed_10m"
         "&temperature_unit=fahrenheit&wind_speed_unit=mph"
@@ -43,7 +43,7 @@ def get_traffic():
         free_flow = info["free_flow"]
         if API_KEY:
             url = (
-                f"https://tomtom.com"
+                "https://api." + "tomtom.com"
                 f"?point={info['lat']},{info['lon']}&unit=MPH&key={API_KEY}"
             )
             try:
