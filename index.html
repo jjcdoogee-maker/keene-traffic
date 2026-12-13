@@ -169,7 +169,7 @@ function step() {
 const maxV = (veh.app.speed / 25) * 0.11;
     if (veh.state === "in") {
       const len = Math.hypot(veh.app.x2 - veh.app.x1, veh.app.y2 - veh.app.y1);
-      veh.t += maxV / len;
+            veh.t += (maxV * (1 - 0.65 * veh.t)) / len;
       if (veh.t >= 1) { veh.state = "circle"; veh.t = 0; }
       const x = veh.app.x1 + (veh.app.x2 - veh.app.x1) * veh.t + Math.cos(veh.app.angle + Math.PI/2) * 5;
       const y = veh.app.y1 + (veh.app.y2 - veh.app.y1) * veh.t + Math.sin(veh.app.angle + Math.PI/2) * 5;
