@@ -90,7 +90,9 @@ async function pollLiveStatus() {
     }
     if (!manualOverride && count > 0) {
       const avgCong = totalCongestion / count;
-      spawnRate = 0.03 + avgCong * 0.18;
+            const hr = new Date().getHours();
+      const baseFlow = (hr >= 7 && hr <= 19) ? 0.035 : 0.006;
+      spawnRate = baseFlow + avgCong * 0.18;
       document.getElementById("volSlider").value = Math.round(avgCong * 100);
     }
     if (data.construction_active) {
@@ -164,7 +166,7 @@ function step() {
 
   let speedSum = 0;
   vehicles = vehicles.filter(veh => {
-    const maxV = (veh.app.speed / 25) * 1.8;
+const maxV = (veh.app.speed / 25) * 0.55;
     if (veh.state === "in") {
       const len = Math.hypot(veh.app.x2 - veh.app.x1, veh.app.y2 - veh.app.y1);
       veh.t += maxV / len;
@@ -173,7 +175,7 @@ function step() {
       const y = veh.app.y1 + (veh.app.y2 - veh.app.y1) * veh.t + Math.sin(veh.app.angle + Math.PI/2) * 5;
       drawCar(x, y, veh.app.angle, veh.color);
     } else if (veh.state === "circle") {
-      veh.circleAngle -= 0.032 * (veh.app.speed / 25);
+      veh.circleAngle -= 0.011 * (veh.app.speed / 25);
       let diff = (veh.circleAngle - veh.targetAngle) % (Math.PI * 2);
       if (diff < 0) diff += Math.PI * 2;
       if (diff < 0.12) { veh.state = "out"; veh.t = 0; }
