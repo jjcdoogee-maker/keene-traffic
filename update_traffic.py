@@ -5,7 +5,6 @@ from datetime import datetime, timezone
 
 API_KEY = os.environ.get("TOMTOM_API_KEY", "")
 
-# Five approaches into Central Square, Keene, NH
 CORRIDORS = {
     "main": {"name": "Main St (South)", "lat": 42.9315, "lon": -72.2781, "free_flow": 25},
     "west": {"name": "West St", "lat": 42.9336, "lon": -72.2810, "free_flow": 25},
@@ -21,11 +20,11 @@ def fetch_json(url):
 
 def get_weather():
     url = (
-    "https://api." + "open-meteo.com?"
-    "latitude=42.9337&longitude=-72.2781"
-    "&current=temperature_2m,precipitation,wind_speed_10m"
-    "&temperature_unit=fahrenheit&wind_speed_unit=mph"
-)
+        "https://api." + "open-meteo.com" + "/v1/forecast?"
+        "latitude=42.9337&longitude=-72.2781"
+        "&current=temperature_2m,precipitation,wind_speed_10m"
+        "&temperature_unit=fahrenheit&wind_speed_unit=mph"
+    )
     try:
         data = fetch_json(url)["current"]
         return {
@@ -43,9 +42,9 @@ def get_traffic():
         free_flow = info["free_flow"]
         if API_KEY:
             url = (
-    "https://api." + "tomtom.com"
-    f"?point={info['lat']},{info['lon']}&unit=MPH&key={API_KEY}"
-)
+                "https://api." + "tomtom.com" + "/traffic/services/4/flowSegmentData/relative0/10/json"
+                f"?point={info['lat']},{info['lon']}&unit=MPH&key={API_KEY}"
+            )
             try:
                 flow = fetch_json(url)["flowSegmentData"]
                 current_speed = flow.get("currentSpeed", free_flow)
