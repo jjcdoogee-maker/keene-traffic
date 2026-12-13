@@ -1,8 +1,8 @@
 {
-  "updated_utc": "2026-12-13T21:45:13Z",
+  "updated_utc": "2026-12-13T22:00:24Z",
   "construction_active": false,
   "weather": {
-    "temp_f": 42,
+    "temp_f": 41,
     "precip_in": 0.0,
     "wind_mph": 6
   },
