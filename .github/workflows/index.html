@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Downtown Keene Live Traffic Simulation</title>
+<style>
+  body { margin: 0; background: #0f172a; color: #e2e8f0; font-family: system-ui, sans-serif; display: flex; flex-direction: column; align-items: center; }
+  header { width: 100%; max-width: 900px; padding: 14px 20px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #1e293b; box-sizing: border-box; gap: 10px; }
+  h1 { font-size: 1.05rem; margin: 0; color: #38bdf8; }
+  .badge { background: #1e293b; padding: 5px 10px; border-radius: 6px; font-size: 0.82rem; white-space: nowrap; }
+  main { display: flex; flex-wrap: wrap; gap: 16px; max-width: 900px; width: 100%; padding: 16px 20px; box-sizing: border-box; }
+  canvas { background: #1e293b; border-radius: 10px; border: 1px solid #334155; flex: 1 1 540px; width: 100%; height: 480px; }
+  .panel { flex: 1 1 260px; background: #1e293b; border-radius: 10px; padding: 16px; border: 1px solid #334155; display: flex; flex-direction: column; gap: 12px; }
+  .stat { display: flex; justify-content: space-between; font-size: 0.9rem; border-bottom: 1px solid #334155; padding-bottom: 6px; }
+  label { font-size: 0.85rem; display: flex; flex-direction: column; gap: 4px; }
+  input[type="range"] { width: 100%; }
+  .note { font-size: 0.78rem; color: #94a3b8; line-height: 1.4; margin: 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Keene, NH — Central Square Traffic</h1>
+  <div class="badge" id="weatherBadge">Loading weather...</div>
+</header>
+<main>
+  <canvas id="sim" width="560" height="480"></canvas>
+  <div class="panel">
+    <div class="stat"><span>Data Feed:</span><strong id="feedStatus">Initializing...</strong></div>
+    <div class="stat"><span>Avg Speed:</span><strong id="avgSpeed">25 mph</strong></div>
+    <div class="stat"><span>Active Vehicles:</span><strong id="vehCount">0</strong></div>
+    <div class="stat"><span>Est. Flow Rate:</span><strong id="flowRate">0 veh/h</strong></div>
+    <label>Traffic Volume Override: <span id="volVal">Auto</span>
+      <input type="range" id="volSlider" min="0" max="100" value="35" />
+    </label>
+    <label style="flex-direction:row; align-items:center; gap:8px;">
+      <input type="checkbox" id="constToggle" /> Simulate West/Roxbury Closure
+    </label>
+    <p class="note">
+      Calibrated via TomTom probe speeds &amp; Open-Meteo weather every 5 min. Individual vehicles represent statistical corridor flow.
+    </p>
+  </div>
+</main>
+<script>
+const canvas = document.getElementById("sim");
+const ctx = canvas.getContext("2d");
+const cx = 280, cy = 220, rCircle = 54;
+
+const approaches = [
+  { id: "main", label: "Main St", x1: cx, y1: 480, x2: cx, y2: cy + rCircle, angle: -Math.PI/2, speed: 25, closed: false },
+  { id: "west", label: "West St", x1: 0, y1: cy, x2: cx - rCircle, y2: cy, angle: 0, speed: 25, closed: false },
+  { id: "court", label: "Court St", x1: 95, y1: 0, x2: cx - 38, y2: cy - 38, angle: Math.PI/4, speed: 25, closed: false },
+  { id: "washington", label: "Washington St", x1: cx, y1: 0, x2: cx, y2: cy - rCircle, angle: Math.PI/2, speed: 25, closed: false },
+  { id: "roxbury", label: "Roxbury St", x1: 560, y1: cy, x2: cx + rCircle, y2: cy, angle: Math.PI, speed: 25, closed: false }
+];
+
+let vehicles = [];
+let manualOverride = false;
+let spawnRate = 0.06;
+
+document.getElementById("volSlider").addEventListener("input", e => {
+  manualOverride = true;
+  const v = Number(e.target.value);
+  document.getElementById("volVal").textContent = v + "%";
+  spawnRate = 0.01 + (v / 100) * 0.22;
+});
+
+document.getElementById("constToggle").addEventListener("change", e => {
+  approaches.find(a => a.id === "west").closed = e.target.checked;
+  approaches.find(a => a.id === "roxbury").closed = e.target.checked;
+});
+
+async function pollLiveStatus() {
+  try {
+    const res = await fetch("live_status.json?t=" + Date.now());
+    if (!res.ok) throw new Error("No JSON yet");
+    const data = await res.json();
+    document.getElementById("weatherBadge").textContent =
+      `Keene: ${data.weather.temp_f}°F | Wind ${data.weather.wind_mph} mph`;
+    const timeStr = new Date(data.updated_utc).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    document.getElementById("feedStatus").textContent = `Live (${timeStr})`;
+
+    let totalCongestion = 0, count = 0;
+    for (const a of approaches) {
+      if (data.corridors[a.id]) {
+        a.speed = data.corridors[a.id].speed_mph;
+        totalCongestion += data.corridors[a.id].congestion;
+        count++;
+      }
+    }
+    if (!manualOverride && count > 0) {
+      const avgCong = totalCongestion / count;
+      spawnRate = 0.03 + avgCong * 0.18;
+      document.getElementById("volSlider").value = Math.round(avgCong * 100);
+    }
+    if (data.construction_active) {
+      document.getElementById("constToggle").checked = true;
+      approaches.find(a => a.id === "west").closed = true;
+      approaches.find(a => a.id === "roxbury").closed = true;
+    }
+  } catch {
+    const hr = new Date().getHours();
+    const isBusy = hr >= 7 && hr <= 19;
+    if (!manualOverride) spawnRate = isBusy ? 0.08 : 0.02;
+    document.getElementById("feedStatus").textContent = "Clock Baseline";
+    document.getElementById("weatherBadge").textContent = "Keene, NH (Local Clock)";
+  }
+}
+
+function spawnVehicle() {
+  const open = approaches.filter(a => !a.closed);
+  if (!open.length) return;
+  const app = open[Math.floor(Math.random() * open.length)];
+  const exits = open.filter(a => a.id !== app.id);
+  const exit = exits[Math.floor(Math.random() * exits.length)];
+  vehicles.push({
+    state: "in",
+    app,
+    exit,
+    t: 0,
+    circleAngle: Math.atan2(app.y2 - cy, app.x2 - cx),
+    targetAngle: Math.atan2(exit.y2 - cy, exit.x2 - cx),
+    v: 1.5,
+    color: Math.random() < 0.1 ? "#f59e0b" : "#38bdf8"
+  });
+}
+
+function step() {
+  if (Math.random() < spawnRate && vehicles.length < 90) spawnVehicle();
+
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  ctx.lineWidth = 22;
+  ctx.strokeStyle = "#334155";
+  for (const a of approaches) {
+    ctx.beginPath();
+    ctx.moveTo(a.x1, a.y1);
+    ctx.lineTo(a.x2, a.y2);
+    ctx.stroke();
+  }
+  ctx.beginPath();
+  ctx.arc(cx, cy, rCircle, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.fillStyle = "#15803d";
+  ctx.beginPath();
+  ctx.arc(cx, cy, rCircle - 14, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = "#cbd5e1";
+  ctx.font = "12px system-ui";
+  ctx.fillText("Main St", cx + 16, 462);
+  ctx.fillText("West St", 12, cy - 16);
+  ctx.fillText("Court St", 42, 24);
+  ctx.fillText("Washington St", cx + 16, 20);
+  ctx.fillText("Roxbury St", 482, cy - 16);
+
+  for (const a of approaches) {
+    if (a.closed) {
+      ctx.fillStyle = "#ef4444";
+      ctx.fillRect(a.x2 - 8, a.y2 - 8, 16, 16);
+    }
+  }
+
+  let speedSum = 0;
+  vehicles = vehicles.filter(veh => {
+    const maxV = (veh.app.speed / 25) * 1.8;
+    if (veh.state === "in") {
+      const len = Math.hypot(veh.app.x2 - veh.app.x1, veh.app.y2 - veh.app.y1);
+      veh.t += maxV / len;
+      if (veh.t >= 1) { veh.state = "circle"; veh.t = 0; }
+      const x = veh.app.x1 + (veh.app.x2 - veh.app.x1) * veh.t + Math.cos(veh.app.angle + Math.PI/2) * 5;
+      const y = veh.app.y1 + (veh.app.y2 - veh.app.y1) * veh.t + Math.sin(veh.app.angle + Math.PI/2) * 5;
+      drawCar(x, y, veh.app.angle, veh.color);
+    } else if (veh.state === "circle") {
+      veh.circleAngle -= 0.032 * (veh.app.speed / 25);
+      let diff = (veh.circleAngle - veh.targetAngle) % (Math.PI * 2);
+      if (diff < 0) diff += Math.PI * 2;
+      if (diff < 0.12) { veh.state = "out"; veh.t = 0; }
+      const x = cx + Math.cos(veh.circleAngle) * rCircle;
+      const y = cy + Math.sin(veh.circleAngle) * rCircle;
+      drawCar(x, y, veh.circleAngle - Math.PI/2, veh.color);
+    } else {
+      const len = Math.hypot(veh.exit.x1 - veh.exit.x2, veh.exit.y1 - veh.exit.y2);
+      veh.t += maxV / len;
+      if (veh.t >= 1) return false;
+      const x = veh.exit.x2 + (veh.exit.x1 - veh.exit.x2) * veh.t - Math.cos(veh.exit.angle + Math.PI/2) * 5;
+      const y = veh.exit.y2 + (veh.exit.y1 - veh.exit.y2) * veh.t - Math.sin(veh.exit.angle + Math.PI/2) * 5;
+      drawCar(x, y, veh.exit.angle + Math.PI, veh.color);
+    }
+    speedSum += veh.app.speed;
+    return true;
+  });
+
+  document.getElementById("vehCount").textContent = vehicles.length;
+  document.getElementById("avgSpeed").textContent = vehicles.length ? Math.round(speedSum / vehicles.length) + " mph" : "25 mph";
+  document.getElementById("flowRate").textContent = Math.round(spawnRate * 60 * 320) + " veh/h";
+  requestAnimationFrame(step);
+}
+
+function drawCar(x, y, ang, color) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(ang);
+  ctx.fillStyle = color;
+  ctx.fillRect(-6, -3.5, 12, 7);
+  ctx.restore();
+}
+
+pollLiveStatus();
+setInterval(pollLiveStatus, 60000);
+requestAnimationFrame(step);
+</script>
+</body>
+</html>
