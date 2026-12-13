@@ -1,0 +1,41 @@
+{
+  "updated_utc": "2026-12-13T10:21:42Z",
+  "construction_active": false,
+  "weather": {
+    "temp_f": 40,
+    "precip_in": 0.0,
+    "wind_mph": 5
+  },
+  "corridors": {
+    "main": {
+      "name": "Main St (South)",
+      "speed_mph": 25,
+      "free_flow_mph": 25,
+      "congestion": 0.0
+    },
+    "west": {
+      "name": "West St",
+      "speed_mph": 25,
+      "free_flow_mph": 25,
+      "congestion": 0.0
+    },
+    "court": {
+      "name": "Court St",
+      "speed_mph": 25,
+      "free_flow_mph": 25,
+      "congestion": 0.0
+    },
+    "washington": {
+      "name": "Washington St",
+      "speed_mph": 25,
+      "free_flow_mph": 25,
+      "congestion": 0.0
+    },
+    "roxbury": {
+      "name": "Roxbury St",
+      "speed_mph": 25,
+      "free_flow_mph": 25,
+      "congestion": 0.0
+    }
+  }
+}
