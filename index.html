@@ -166,7 +166,7 @@ function step() {
 
   let speedSum = 0;
   vehicles = vehicles.filter(veh => {
-const maxV = (veh.app.speed / 25) * 0.22;
+const maxV = (veh.app.speed / 25) * 0.11;
     if (veh.state === "in") {
       const len = Math.hypot(veh.app.x2 - veh.app.x1, veh.app.y2 - veh.app.y1);
       veh.t += maxV / len;
@@ -175,7 +175,7 @@ const maxV = (veh.app.speed / 25) * 0.22;
       const y = veh.app.y1 + (veh.app.y2 - veh.app.y1) * veh.t + Math.sin(veh.app.angle + Math.PI/2) * 5;
       drawCar(x, y, veh.app.angle, veh.color);
     } else if (veh.state === "circle") {
-      veh.circleAngle -= 0.0044 * (veh.app.speed / 25);
+      veh.circleAngle -= 0.0022 * (veh.app.speed / 25);
       let diff = (veh.circleAngle - veh.targetAngle) % (Math.PI * 2);
       if (diff < 0) diff += Math.PI * 2;
       if (diff < 0.12) { veh.state = "out"; veh.t = 0; }
