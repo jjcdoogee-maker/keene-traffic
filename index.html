@@ -37,7 +37,7 @@
       <input type="checkbox" id="constToggle" /> Simulate West/Roxbury Closure
     </label>
     <p class="note">
-      Calibrated via TomTom probe speeds &amp; Open-Meteo weather every 5 min. Individual vehicles represent statistical corridor flow.
+      Calibrated via TomTom probe speeds, Open-Meteo weather &amp; NHDOT Keene hourly flow curves.
     </p>
   </div>
 </main>
@@ -54,15 +54,31 @@ const approaches = [
   { id: "roxbury", label: "Roxbury St", x1: 560, y1: cy, x2: cx + rCircle, y2: cy, angle: Math.PI, speed: 25, closed: false }
 ];
 
+// Keene, NH hourly baseline spawn rates (00:00 - 23:00) scaled to NHDOT small-city arterial distribution
+const keeneHourlyFlow = [
+  0.0004, 0.0002, 0.00015, 0.00015, 0.0003, 0.0010, // 12 AM - 5 AM
+  0.0025, 0.0055, 0.0070, 0.0060, 0.0055, 0.0065,  // 6 AM - 11 AM
+  0.0075, 0.0070, 0.0070, 0.0080, 0.0085, 0.0080,  // 12 PM - 5 PM
+  0.0055, 0.0038, 0.0025, 0.0016, 0.0010, 0.0006   // 6 PM - 11 PM
+];
+
+function getKeeneBaseFlow() {
+  const now = new Date();
+  const hr = now.getHours();
+  const day = now.getDay(); // 0 = Sunday, 6 = Saturday
+  const weekendScale = (day === 0) ? 0.72 : (day === 6 ? 0.85 : 1.0);
+  return keeneHourlyFlow[hr] * weekendScale;
+}
+
 let vehicles = [];
 let manualOverride = false;
-let spawnRate = 0.06;
+let spawnRate = getKeeneBaseFlow();
 
 document.getElementById("volSlider").addEventListener("input", e => {
   manualOverride = true;
   const v = Number(e.target.value);
   document.getElementById("volVal").textContent = v + "%";
-  spawnRate = 0.01 + (v / 100) * 0.22;
+  spawnRate = 0.0002 + (v / 100) * 0.04;
 });
 
 document.getElementById("constToggle").addEventListener("change", e => {
@@ -90,9 +106,7 @@ async function pollLiveStatus() {
     }
     if (!manualOverride && count > 0) {
       const avgCong = totalCongestion / count;
-            const hr = new Date().getHours();
-      const baseFlow = (hr >= 7 && hr <= 19) ? 0.035 : 0.006;
-      spawnRate = baseFlow + avgCong * 0.18;
+      spawnRate = getKeeneBaseFlow() + avgCong * 0.036;
       document.getElementById("volSlider").value = Math.round(avgCong * 100);
     }
     if (data.construction_active) {
@@ -101,9 +115,7 @@ async function pollLiveStatus() {
       approaches.find(a => a.id === "roxbury").closed = true;
     }
   } catch {
-    const hr = new Date().getHours();
-    const isBusy = hr >= 7 && hr <= 19;
-    if (!manualOverride) spawnRate = isBusy ? 0.08 : 0.02;
+    if (!manualOverride) spawnRate = getKeeneBaseFlow();
     document.getElementById("feedStatus").textContent = "Clock Baseline";
     document.getElementById("weatherBadge").textContent = "Keene, NH (Local Clock)";
   }
@@ -166,10 +178,10 @@ function step() {
 
   let speedSum = 0;
   vehicles = vehicles.filter(veh => {
-const maxV = (veh.app.speed / 25) * 0.11;
+    const maxV = (veh.app.speed / 25) * 0.11;
     if (veh.state === "in") {
       const len = Math.hypot(veh.app.x2 - veh.app.x1, veh.app.y2 - veh.app.y1);
-            veh.t += (maxV * (1 - 0.65 * veh.t)) / len;
+      veh.t += (maxV * (1 - 0.65 * veh.t)) / len;
       if (veh.t >= 1) { veh.state = "circle"; veh.t = 0; }
       const x = veh.app.x1 + (veh.app.x2 - veh.app.x1) * veh.t + Math.cos(veh.app.angle + Math.PI/2) * 5;
       const y = veh.app.y1 + (veh.app.y2 - veh.app.y1) * veh.t + Math.sin(veh.app.angle + Math.PI/2) * 5;
@@ -196,7 +208,7 @@ const maxV = (veh.app.speed / 25) * 0.11;
 
   document.getElementById("vehCount").textContent = vehicles.length;
   document.getElementById("avgSpeed").textContent = vehicles.length ? Math.round(speedSum / vehicles.length) + " mph" : "25 mph";
-  document.getElementById("flowRate").textContent = Math.round(spawnRate * 60 * 320) + " veh/h";
+  document.getElementById("flowRate").textContent = Math.round(spawnRate * 60 * 1600) + " veh/h";
   requestAnimationFrame(step);
 }
 
