@@ -83,6 +83,7 @@ let vehicles = [];
 let manualOverride = false;
 let spawnRate = getKeeneBaseFlow();
 let weatherState = { tempF: 40, precipIn: 0 };
+let lastFrameMs = performance.now();
 
 document.getElementById("volSlider").addEventListener("input", e => {
   manualOverride = true;
@@ -240,11 +241,15 @@ function isCircleEntryClear(entryAngle) {
 
 function step() {
   const nowMs = performance.now();
+  // Normalize animation & spawn rate to a 60 FPS baseline across 60Hz, 90Hz, and 120Hz displays
+  const dtScale = Math.min((nowMs - lastFrameMs) / (1000 / 60), 3);
+  lastFrameMs = nowMs;
+
   const hr = new Date().getHours();
   const isNightFlash = (hr >= 23 || hr < 6);
   document.getElementById("signalStatus").textContent = isNightFlash ? "Night Yield" : "75s Cycle";
 
-  if (Math.random() < spawnRate && vehicles.length < 90) spawnVehicle();
+  if (Math.random() < spawnRate * dtScale && vehicles.length < 90) spawnVehicle();
 
   ctx.clearRect(0, 0, canvas.width, canvas.height);
 
@@ -361,7 +366,7 @@ function step() {
 
   let speedSum = 0;
   vehicles = vehicles.filter(veh => {
-    const maxV = (veh.app.speed / 25) * 0.11 * wxSpeedFactor;
+    const maxV = (veh.app.speed / 25) * 0.11 * wxSpeedFactor * dtScale;
 
     if (veh.state === "in") {
       const len = veh.app.len;
@@ -408,7 +413,7 @@ function step() {
       drawCar(x, y, veh.app.angle, veh.color);
 
     } else if (veh.state === "circle") {
-      let stepRad = 0.0022 * (veh.app.speed / 25) * wxSpeedFactor;
+      let stepRad = 0.0022 * (veh.app.speed / 25) * wxSpeedFactor * dtScale;
 
       // Car-following spacing inside the rotary (counter-clockwise = decreasing angle)
       let minAngleAhead = Infinity;
