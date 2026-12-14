@@ -50,10 +50,13 @@ const cx = 280, cy = 220, rCircle = 54;
 const approaches = [
   { id: "main", label: "Main St", x1: cx, y1: 480, x2: cx, y2: cy + rCircle, angle: -Math.PI/2, speed: 25, closed: false, weight: 0.31, phase: 0 },
   { id: "west", label: "West St", x1: 0, y1: cy, x2: cx - rCircle, y2: cy, angle: 0, speed: 25, closed: false, weight: 0.27, phase: 1 },
-  { id: "court", label: "Court St", x1: 95, y1: 0, x2: cx - 38, y2: cy - 38, angle: Math.PI/4, speed: 25, closed: false, weight: 0.17, phase: 0 },
+  { id: "court", label: "Court St", x1: 95, y1: 0, x2: cx - 38, y2: cy - 38, angle: Math.PI/4, speed: 25, closed: false, weight: 0.17, phase: -1 },
   { id: "washington", label: "Washington St", x1: cx, y1: 0, x2: cx, y2: cy - rCircle, angle: Math.PI/2, speed: 25, closed: false, weight: 0.11, phase: -1 },
   { id: "roxbury", label: "Roxbury St", x1: 560, y1: cy, x2: cx + rCircle, y2: cy, angle: Math.PI, speed: 25, closed: false, weight: 0.14, phase: 1 }
 ];
+
+// Northwest rotary perimeter signal (just north of West St, synced on Phase 0 with Main St)
+const circleSignal = { phase: 0, angle: -2.68 };
 
 for (const a of approaches) {
   a.len = Math.hypot(a.x2 - a.x1, a.y2 - a.y1);
@@ -136,9 +139,9 @@ async function pollLiveStatus() {
 }
 
 // 75-second 2-phase signal cycle (6 AM - 11 PM):
-// Phase 0: Main St & Court St (40s) | Phase 1: West St & Roxbury St (35s) | Washington St: Yield-only
-function getSignalState(approach, nowMs) {
-  if (approach.phase === -1) {
+// Phase 0: Main St & NW Circle Signal (40s) | Phase 1: West St & Roxbury St (35s) | Court & Washington: Yield-only
+function getSignalState(approachOrSignal, nowMs) {
+  if (approachOrSignal.phase === -1) {
     return "yield";
   }
   const hr = new Date().getHours();
@@ -151,12 +154,12 @@ function getSignalState(approach, nowMs) {
   let phaseDuration = 40;
 
   if (cycleSec < 40) {
-    activePhase = 0; phaseElapsed = cycleSec; phaseDuration = 40;       // Main St & Court St
+    activePhase = 0; phaseElapsed = cycleSec; phaseDuration = 40;       // Main St & NW Circle
   } else {
     activePhase = 1; phaseElapsed = cycleSec - 40; phaseDuration = 35;  // West St & Roxbury St
   }
 
-  if (approach.phase !== activePhase) return "red";
+  if (approachOrSignal.phase !== activePhase) return "red";
   if (phaseElapsed >= phaseDuration - 3.5) return "yellow";
   return "green";
 }
@@ -294,7 +297,7 @@ function step() {
     const ly = sy + Math.sin(a.angle + Math.PI/2) * 12;
 
     if (a.phase === -1 && !a.closed) {
-      // Non-flashing Yield triangle road sign for Washington St
+      // Non-flashing Yield triangle road sign for Court St & Washington St
       drawYieldSign(lx, ly);
     } else {
       // Signal lamp dot beside the stop line for signalized approaches
@@ -314,6 +317,33 @@ function step() {
       ctx.fillRect(a.x2 - 8, a.y2 - 8, 16, 16);
     }
   }
+
+  // Northwest rotary perimeter signal (just north of West St, synced with Main St Phase 0)
+  const cSig = getSignalState(circleSignal, nowMs);
+  const csx = cx + Math.cos(circleSignal.angle) * rCircle;
+  const csy = cy + Math.sin(circleSignal.angle) * rCircle;
+  ctx.save();
+  ctx.translate(csx, csy);
+  ctx.rotate(circleSignal.angle);
+  ctx.strokeStyle = "rgba(226, 232, 240, 0.55)";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(-6, 0);
+  ctx.lineTo(6, 0);
+  ctx.stroke();
+  ctx.restore();
+
+  const clx = cx + Math.cos(circleSignal.angle) * (rCircle + 13);
+  const cly = cy + Math.sin(circleSignal.angle) * (rCircle + 13);
+  let cLampColor = "#22c55e";
+  if (cSig === "red") cLampColor = "#ef4444";
+  else if (cSig === "yellow") cLampColor = "#facc15";
+  else if (cSig === "flash") cLampColor = flashOn ? "#facc15" : "#475569";
+
+  ctx.fillStyle = cLampColor;
+  ctx.beginPath();
+  ctx.arc(clx, cly, 3.5, 0, Math.PI * 2);
+  ctx.fill();
 
   ctx.fillStyle = "#cbd5e1";
   ctx.font = "12px system-ui";
@@ -389,6 +419,17 @@ function step() {
       if (minAngleAhead < minCircleRad * 1.5) {
         const gapRatio = Math.max(0.15, (minAngleAhead - minCircleRad) / (minCircleRad * 0.5));
         stepRad *= gapRatio;
+      }
+
+      // Obey northwest circle perimeter signal (just before West St) when Phase 0 is Red/Yellow
+      const distToCircleStop = normalizePosAngle(veh.circleAngle - circleSignal.angle);
+      const mustStopAtCircleSig = (cSig === "red" || (cSig === "yellow" && distToCircleStop > 0.04));
+      if (mustStopAtCircleSig && distToCircleStop > 0 && distToCircleStop < 0.22) {
+        if (distToCircleStop <= 0.025) {
+          stepRad = 0;
+        } else {
+          stepRad = Math.min(stepRad, distToCircleStop * 0.25);
+        }
       }
 
       veh.circleAngle -= stepRad;
