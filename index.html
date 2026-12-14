@@ -27,6 +27,7 @@
   <canvas id="sim" width="560" height="480"></canvas>
   <div class="panel">
     <div class="stat"><span>Data Feed:</span><strong id="feedStatus">Initializing...</strong></div>
+    <div class="stat"><span>Signal Mode:</span><strong id="signalStatus">Auto</strong></div>
     <div class="stat"><span>Avg Speed:</span><strong id="avgSpeed">25 mph</strong></div>
     <div class="stat"><span>Active Vehicles:</span><strong id="vehCount">0</strong></div>
     <div class="stat"><span>Est. Flow Rate:</span><strong id="flowRate">0 veh/h</strong></div>
@@ -37,7 +38,7 @@
       <input type="checkbox" id="constToggle" /> Simulate West/Roxbury Closure
     </label>
     <p class="note">
-      Calibrated via TomTom probe speeds, Open-Meteo weather &amp; NHDOT Keene hourly flow curves.
+      Calibrated via TomTom probe speeds, Open-Meteo weather &amp; NHDOT Keene hourly corridor flow curves.
     </p>
   </div>
 </main>
@@ -47,12 +48,17 @@ const ctx = canvas.getContext("2d");
 const cx = 280, cy = 220, rCircle = 54;
 
 const approaches = [
-  { id: "main", label: "Main St", x1: cx, y1: 480, x2: cx, y2: cy + rCircle, angle: -Math.PI/2, speed: 25, closed: false },
-  { id: "west", label: "West St", x1: 0, y1: cy, x2: cx - rCircle, y2: cy, angle: 0, speed: 25, closed: false },
-  { id: "court", label: "Court St", x1: 95, y1: 0, x2: cx - 38, y2: cy - 38, angle: Math.PI/4, speed: 25, closed: false },
-  { id: "washington", label: "Washington St", x1: cx, y1: 0, x2: cx, y2: cy - rCircle, angle: Math.PI/2, speed: 25, closed: false },
-  { id: "roxbury", label: "Roxbury St", x1: 560, y1: cy, x2: cx + rCircle, y2: cy, angle: Math.PI, speed: 25, closed: false }
+  { id: "main", label: "Main St", x1: cx, y1: 480, x2: cx, y2: cy + rCircle, angle: -Math.PI/2, speed: 25, closed: false, weight: 0.32, phase: 0 },
+  { id: "west", label: "West St", x1: 0, y1: cy, x2: cx - rCircle, y2: cy, angle: 0, speed: 25, closed: false, weight: 0.26, phase: 1 },
+  { id: "court", label: "Court St", x1: 95, y1: 0, x2: cx - 38, y2: cy - 38, angle: Math.PI/4, speed: 25, closed: false, weight: 0.14, phase: 2 },
+  { id: "washington", label: "Washington St", x1: cx, y1: 0, x2: cx, y2: cy - rCircle, angle: Math.PI/2, speed: 25, closed: false, weight: 0.16, phase: 2 },
+  { id: "roxbury", label: "Roxbury St", x1: 560, y1: cy, x2: cx + rCircle, y2: cy, angle: Math.PI, speed: 25, closed: false, weight: 0.12, phase: 1 }
 ];
+
+for (const a of approaches) {
+  a.len = Math.hypot(a.x2 - a.x1, a.y2 - a.y1);
+  a.entryAngle = Math.atan2(a.y2 - cy, a.x2 - cx);
+}
 
 // Keene, NH hourly baseline spawn rates (00:00 - 23:00) scaled to NHDOT small-city arterial distribution
 const keeneHourlyFlow = [
@@ -73,6 +79,7 @@ function getKeeneBaseFlow() {
 let vehicles = [];
 let manualOverride = false;
 let spawnRate = getKeeneBaseFlow();
+let weatherState = { tempF: 40, precipIn: 0 };
 
 document.getElementById("volSlider").addEventListener("input", e => {
   manualOverride = true;
@@ -91,8 +98,15 @@ async function pollLiveStatus() {
     const res = await fetch("live_status.json?t=" + Date.now());
     if (!res.ok) throw new Error("No JSON yet");
     const data = await res.json();
+    weatherState.tempF = data.weather.temp_f;
+    weatherState.precipIn = data.weather.precip_in || 0;
+
+    let wxTag = "";
+    if (weatherState.precipIn > 0) {
+      wxTag = weatherState.tempF <= 32 ? " | Snow/Ice" : " | Wet Road";
+    }
     document.getElementById("weatherBadge").textContent =
-      `Keene: ${data.weather.temp_f}°F | Wind ${data.weather.wind_mph} mph`;
+      `Keene: ${data.weather.temp_f}°F | Wind ${data.weather.wind_mph} mph${wxTag}`;
     const timeStr = new Date(data.updated_utc).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
     document.getElementById("feedStatus").textContent = `Live (${timeStr})`;
 
@@ -121,31 +135,105 @@ async function pollLiveStatus() {
   }
 }
 
+// 75-second coordinated signal cycle (6 AM - 11 PM), flashing yield overnight (11 PM - 6 AM)
+function getSignalState(approach, nowMs) {
+  const hr = new Date().getHours();
+  if (hr >= 23 || hr < 6) {
+    return "flash";
+  }
+  const cycleSec = (nowMs / 1000) % 75;
+  let activePhase = 0;
+  let phaseElapsed = cycleSec;
+  let phaseDuration = 30;
+
+  if (cycleSec < 30) {
+    activePhase = 0; phaseElapsed = cycleSec; phaseDuration = 30;       // Main St
+  } else if (cycleSec < 55) {
+    activePhase = 1; phaseElapsed = cycleSec - 30; phaseDuration = 25;  // West & Roxbury
+  } else {
+    activePhase = 2; phaseElapsed = cycleSec - 55; phaseDuration = 20;  // Court & Washington
+  }
+
+  if (approach.phase !== activePhase) return "red";
+  if (phaseElapsed >= phaseDuration - 3.5) return "yellow";
+  return "green";
+}
+
+function pickWeightedApproach(list) {
+  const totalWeight = list.reduce((sum, a) => sum + a.weight, 0);
+  let r = Math.random() * totalWeight;
+  for (const a of list) {
+    r -= a.weight;
+    if (r <= 0) return a;
+  }
+  return list[list.length - 1];
+}
+
 function spawnVehicle() {
   const open = approaches.filter(a => !a.closed);
   if (!open.length) return;
-  const app = open[Math.floor(Math.random() * open.length)];
+  const app = pickWeightedApproach(open);
+
+  // Prevent spawning directly on top of a backed-up queue at the edge of the screen
+  const minGapPx = weatherState.precipIn > 0 ? 24 : 19;
+  for (const v of vehicles) {
+    if (v.state === "in" && v.app.id === app.id && v.t * app.len < minGapPx + 4) {
+      return;
+    }
+  }
+
   const exits = open.filter(a => a.id !== app.id);
-  const exit = exits[Math.floor(Math.random() * exits.length)];
+  const exit = pickWeightedApproach(exits);
   vehicles.push({
     state: "in",
     app,
     exit,
     t: 0,
-    circleAngle: Math.atan2(app.y2 - cy, app.x2 - cx),
-    targetAngle: Math.atan2(exit.y2 - cy, exit.x2 - cx),
+    circleAngle: app.entryAngle,
+    targetAngle: exit.entryAngle,
     v: 1.5,
     color: Math.random() < 0.1 ? "#f59e0b" : "#38bdf8"
   });
 }
 
+function normalizePosAngle(rad) {
+  let a = rad % (Math.PI * 2);
+  if (a < 0) a += Math.PI * 2;
+  return a;
+}
+
+function isCircleEntryClear(entryAngle) {
+  // Vehicles travel counter-clockwise (circleAngle decreases), so check oncoming traffic slightly clockwise
+  const yieldArc = weatherState.precipIn > 0 ? 0.52 : 0.42;
+  for (const other of vehicles) {
+    if (other.state === "circle") {
+      const ahead = normalizePosAngle(other.circleAngle - entryAngle);
+      if (ahead > 0.02 && ahead < yieldArc) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
 function step() {
+  const nowMs = performance.now();
+  const hr = new Date().getHours();
+  const isNightFlash = (hr >= 23 || hr < 6);
+  document.getElementById("signalStatus").textContent = isNightFlash ? "Night Yield" : "75s Cycle";
+
   if (Math.random() < spawnRate && vehicles.length < 90) spawnVehicle();
 
   ctx.clearRect(0, 0, canvas.width, canvas.height);
 
+  // Road surface color adapts subtly to wet or snow/ice conditions
+  let roadColor = "#334155";
+  if (weatherState.precipIn > 0) {
+    roadColor = weatherState.tempF <= 32 ? "#3b4c63" : "#243042";
+  }
+
   ctx.lineWidth = 22;
-  ctx.strokeStyle = "#334155";
+  ctx.strokeStyle = roadColor;
   for (const a of approaches) {
     ctx.beginPath();
     ctx.moveTo(a.x1, a.y1);
@@ -156,10 +244,51 @@ function step() {
   ctx.arc(cx, cy, rCircle, 0, Math.PI * 2);
   ctx.stroke();
 
+  // Center green island
   ctx.fillStyle = "#15803d";
   ctx.beginPath();
   ctx.arc(cx, cy, rCircle - 14, 0, Math.PI * 2);
   ctx.fill();
+
+  // Stop bars and traffic signal indicators at each open approach
+  const flashOn = Math.floor(nowMs / 550) % 2 === 0;
+  for (const a of approaches) {
+    const sig = getSignalState(a, nowMs);
+    const stopDist = Math.max(0, a.len - 12);
+    const ratio = stopDist / a.len;
+    const sx = a.x1 + (a.x2 - a.x1) * ratio + Math.cos(a.angle + Math.PI/2) * 5;
+    const sy = a.y1 + (a.y2 - a.y1) * ratio + Math.sin(a.angle + Math.PI/2) * 5;
+
+    // White stop line across incoming lane
+    ctx.save();
+    ctx.translate(sx, sy);
+    ctx.rotate(a.angle);
+    ctx.strokeStyle = "rgba(226, 232, 240, 0.55)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, -4);
+    ctx.lineTo(0, 4);
+    ctx.stroke();
+    ctx.restore();
+
+    // Signal lamp dot beside the stop line
+    const lx = sx + Math.cos(a.angle + Math.PI/2) * 11;
+    const ly = sy + Math.sin(a.angle + Math.PI/2) * 11;
+    let lampColor = "#22c55e";
+    if (a.closed || sig === "red") lampColor = "#ef4444";
+    else if (sig === "yellow") lampColor = "#facc15";
+    else if (sig === "flash") lampColor = flashOn ? "#facc15" : "#475569";
+
+    ctx.fillStyle = lampColor;
+    ctx.beginPath();
+    ctx.arc(lx, ly, 3.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (a.closed) {
+      ctx.fillStyle = "#ef4444";
+      ctx.fillRect(a.x2 - 8, a.y2 - 8, 16, 16);
+    }
+  }
 
   ctx.fillStyle = "#cbd5e1";
   ctx.font = "12px system-ui";
@@ -169,39 +298,108 @@ function step() {
   ctx.fillText("Washington St", cx + 16, 20);
   ctx.fillText("Roxbury St", 482, cy - 16);
 
-  for (const a of approaches) {
-    if (a.closed) {
-      ctx.fillStyle = "#ef4444";
-      ctx.fillRect(a.x2 - 8, a.y2 - 8, 16, 16);
-    }
-  }
+  const minGapPx = weatherState.precipIn > 0 ? 23 : 18;
+  const minCircleRad = minGapPx / rCircle;
+  const wxSpeedFactor = weatherState.precipIn > 0 ? 0.85 : 1.0;
 
   let speedSum = 0;
   vehicles = vehicles.filter(veh => {
-    const maxV = (veh.app.speed / 25) * 0.11;
+    const maxV = (veh.app.speed / 25) * 0.11 * wxSpeedFactor;
+
     if (veh.state === "in") {
-      const len = Math.hypot(veh.app.x2 - veh.app.x1, veh.app.y2 - veh.app.y1);
-      veh.t += (maxV * (1 - 0.65 * veh.t)) / len;
-      if (veh.t >= 1) { veh.state = "circle"; veh.t = 0; }
+      const len = veh.app.len;
+      const stopT = Math.max(0.75, (len - 14) / len);
+      let stepPx = maxV * (1 - 0.55 * veh.t);
+
+      // 1. Check distance to nearest vehicle ahead on the same approach road
+      let minDistAhead = Infinity;
+      for (const other of vehicles) {
+        if (other !== veh && other.state === "in" && other.app.id === veh.app.id && other.t > veh.t) {
+          const d = (other.t - veh.t) * len;
+          if (d < minDistAhead) minDistAhead = d;
+        }
+      }
+      if (minDistAhead < minGapPx * 1.6) {
+        const gapRatio = Math.max(0, (minDistAhead - minGapPx) / (minGapPx * 0.6));
+        stepPx *= gapRatio;
+      }
+
+      // 2. Check signal state & roundabout yield gap near the stop line
+      const sig = getSignalState(veh.app, nowMs);
+      const mustStopForSignal = (sig === "red" || (sig === "yellow" && veh.t < stopT - 0.02));
+      const mustYieldCircle = !isCircleEntryClear(veh.app.entryAngle);
+
+      if (veh.t >= stopT - 0.08 && veh.t <= stopT + 0.03) {
+        if (mustStopForSignal || mustYieldCircle) {
+          const distToStop = (stopT - veh.t) * len;
+          if (distToStop <= 0.5) {
+            stepPx = 0;
+          } else {
+            stepPx = Math.min(stepPx, distToStop * 0.25);
+          }
+        }
+      }
+
+      veh.t += stepPx / len;
+      if (veh.t >= 1) {
+        veh.state = "circle";
+        veh.t = 0;
+        veh.circleAngle = veh.app.entryAngle;
+      }
       const x = veh.app.x1 + (veh.app.x2 - veh.app.x1) * veh.t + Math.cos(veh.app.angle + Math.PI/2) * 5;
       const y = veh.app.y1 + (veh.app.y2 - veh.app.y1) * veh.t + Math.sin(veh.app.angle + Math.PI/2) * 5;
       drawCar(x, y, veh.app.angle, veh.color);
+
     } else if (veh.state === "circle") {
-      veh.circleAngle -= 0.0022 * (veh.app.speed / 25);
-      let diff = (veh.circleAngle - veh.targetAngle) % (Math.PI * 2);
-      if (diff < 0) diff += Math.PI * 2;
-      if (diff < 0.12) { veh.state = "out"; veh.t = 0; }
+      let stepRad = 0.0022 * (veh.app.speed / 25) * wxSpeedFactor;
+
+      // Car-following spacing inside the rotary (counter-clockwise = decreasing angle)
+      let minAngleAhead = Infinity;
+      for (const other of vehicles) {
+        if (other !== veh && other.state === "circle") {
+          const dAng = normalizePosAngle(veh.circleAngle - other.circleAngle);
+          if (dAng > 0.001 && dAng < minAngleAhead) minAngleAhead = dAng;
+        }
+      }
+      if (minAngleAhead < minCircleRad * 1.5) {
+        const gapRatio = Math.max(0.15, (minAngleAhead - minCircleRad) / (minCircleRad * 0.5));
+        stepRad *= gapRatio;
+      }
+
+      veh.circleAngle -= stepRad;
+      const diff = normalizePosAngle(veh.circleAngle - veh.targetAngle);
+      if (diff < 0.12) {
+        veh.state = "out";
+        veh.t = 0;
+      }
       const x = cx + Math.cos(veh.circleAngle) * rCircle;
       const y = cy + Math.sin(veh.circleAngle) * rCircle;
       drawCar(x, y, veh.circleAngle - Math.PI/2, veh.color);
+
     } else {
-      const len = Math.hypot(veh.exit.x1 - veh.exit.x2, veh.exit.y1 - veh.exit.y2);
-      veh.t += maxV / len;
+      const len = veh.exit.len;
+      let stepPx = maxV;
+
+      // Car-following spacing on exit corridor
+      let minDistAhead = Infinity;
+      for (const other of vehicles) {
+        if (other !== veh && other.state === "out" && other.exit.id === veh.exit.id && other.t > veh.t) {
+          const d = (other.t - veh.t) * len;
+          if (d < minDistAhead) minDistAhead = d;
+        }
+      }
+      if (minDistAhead < minGapPx * 1.5) {
+        const gapRatio = Math.max(0.1, (minDistAhead - minGapPx) / (minGapPx * 0.5));
+        stepPx *= gapRatio;
+      }
+
+      veh.t += stepPx / len;
       if (veh.t >= 1) return false;
       const x = veh.exit.x2 + (veh.exit.x1 - veh.exit.x2) * veh.t - Math.cos(veh.exit.angle + Math.PI/2) * 5;
       const y = veh.exit.y2 + (veh.exit.y1 - veh.exit.y2) * veh.t - Math.sin(veh.exit.angle + Math.PI/2) * 5;
       drawCar(x, y, veh.exit.angle + Math.PI, veh.color);
     }
+
     speedSum += veh.app.speed;
     return true;
   });
