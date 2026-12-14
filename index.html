@@ -38,7 +38,7 @@
       <input type="checkbox" id="constToggle" /> Simulate West/Roxbury Closure
     </label>
     <p class="note">
-      Calibrated via TomTom probe speeds, Open-Meteo weather &amp; NHDOT Keene hourly corridor flow curves.
+      Calibrated via TomTom probe speeds, Open-Meteo weather &amp; Keene downtown corridor flow profiles.
     </p>
   </div>
 </main>
@@ -48,11 +48,11 @@ const ctx = canvas.getContext("2d");
 const cx = 280, cy = 220, rCircle = 54;
 
 const approaches = [
-  { id: "main", label: "Main St", x1: cx, y1: 480, x2: cx, y2: cy + rCircle, angle: -Math.PI/2, speed: 25, closed: false, weight: 0.32, phase: 0 },
-  { id: "west", label: "West St", x1: 0, y1: cy, x2: cx - rCircle, y2: cy, angle: 0, speed: 25, closed: false, weight: 0.26, phase: 1 },
-  { id: "court", label: "Court St", x1: 95, y1: 0, x2: cx - 38, y2: cy - 38, angle: Math.PI/4, speed: 25, closed: false, weight: 0.14, phase: 2 },
-  { id: "washington", label: "Washington St", x1: cx, y1: 0, x2: cx, y2: cy - rCircle, angle: Math.PI/2, speed: 25, closed: false, weight: 0.16, phase: -1 },
-  { id: "roxbury", label: "Roxbury St", x1: 560, y1: cy, x2: cx + rCircle, y2: cy, angle: Math.PI, speed: 25, closed: false, weight: 0.12, phase: 1 }
+  { id: "main", label: "Main St", x1: cx, y1: 480, x2: cx, y2: cy + rCircle, angle: -Math.PI/2, speed: 25, closed: false, weight: 0.31, phase: 0 },
+  { id: "west", label: "West St", x1: 0, y1: cy, x2: cx - rCircle, y2: cy, angle: 0, speed: 25, closed: false, weight: 0.27, phase: 1 },
+  { id: "court", label: "Court St", x1: 95, y1: 0, x2: cx - 38, y2: cy - 38, angle: Math.PI/4, speed: 25, closed: false, weight: 0.17, phase: 2 },
+  { id: "washington", label: "Washington St", x1: cx, y1: 0, x2: cx, y2: cy - rCircle, angle: Math.PI/2, speed: 25, closed: false, weight: 0.11, phase: -1 },
+  { id: "roxbury", label: "Roxbury St", x1: 560, y1: cy, x2: cx + rCircle, y2: cy, angle: Math.PI, speed: 25, closed: false, weight: 0.14, phase: 1 }
 ];
 
 for (const a of approaches) {
