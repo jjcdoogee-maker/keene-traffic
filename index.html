@@ -51,7 +51,7 @@ const approaches = [
   { id: "main", label: "Main St", x1: cx, y1: 480, x2: cx, y2: cy + rCircle, angle: -Math.PI/2, speed: 25, closed: false, weight: 0.32, phase: 0 },
   { id: "west", label: "West St", x1: 0, y1: cy, x2: cx - rCircle, y2: cy, angle: 0, speed: 25, closed: false, weight: 0.26, phase: 1 },
   { id: "court", label: "Court St", x1: 95, y1: 0, x2: cx - 38, y2: cy - 38, angle: Math.PI/4, speed: 25, closed: false, weight: 0.14, phase: 2 },
-  { id: "washington", label: "Washington St", x1: cx, y1: 0, x2: cx, y2: cy - rCircle, angle: Math.PI/2, speed: 25, closed: false, weight: 0.16, phase: 2 },
+  { id: "washington", label: "Washington St", x1: cx, y1: 0, x2: cx, y2: cy - rCircle, angle: Math.PI/2, speed: 25, closed: false, weight: 0.16, phase: -1 },
   { id: "roxbury", label: "Roxbury St", x1: 560, y1: cy, x2: cx + rCircle, y2: cy, angle: Math.PI, speed: 25, closed: false, weight: 0.12, phase: 1 }
 ];
 
@@ -135,8 +135,11 @@ async function pollLiveStatus() {
   }
 }
 
-// 75-second coordinated signal cycle (6 AM - 11 PM), flashing yield overnight (11 PM - 6 AM)
+// 75-second coordinated signal cycle (6 AM - 11 PM), flashing yield overnight (11 PM - 6 AM) & Washington St yield-only
 function getSignalState(approach, nowMs) {
+  if (approach.phase === -1) {
+    return "flash";
+  }
   const hr = new Date().getHours();
   if (hr >= 23 || hr < 6) {
     return "flash";
@@ -151,7 +154,7 @@ function getSignalState(approach, nowMs) {
   } else if (cycleSec < 55) {
     activePhase = 1; phaseElapsed = cycleSec - 30; phaseDuration = 25;  // West & Roxbury
   } else {
-    activePhase = 2; phaseElapsed = cycleSec - 55; phaseDuration = 20;  // Court & Washington
+    activePhase = 2; phaseElapsed = cycleSec - 55; phaseDuration = 20;  // Court St
   }
 
   if (approach.phase !== activePhase) return "red";
