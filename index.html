@@ -50,7 +50,7 @@ const cx = 280, cy = 220, rCircle = 54;
 const approaches = [
   { id: "main", label: "Main St", x1: cx, y1: 480, x2: cx, y2: cy + rCircle, angle: -Math.PI/2, speed: 25, closed: false, weight: 0.31, phase: 0 },
   { id: "west", label: "West St", x1: 0, y1: cy, x2: cx - rCircle, y2: cy, angle: 0, speed: 25, closed: false, weight: 0.27, phase: 1 },
-  { id: "court", label: "Court St", x1: 95, y1: 0, x2: cx - 38, y2: cy - 38, angle: Math.PI/4, speed: 25, closed: false, weight: 0.17, phase: 2 },
+  { id: "court", label: "Court St", x1: 95, y1: 0, x2: cx - 38, y2: cy - 38, angle: Math.PI/4, speed: 25, closed: false, weight: 0.17, phase: 0 },
   { id: "washington", label: "Washington St", x1: cx, y1: 0, x2: cx, y2: cy - rCircle, angle: Math.PI/2, speed: 25, closed: false, weight: 0.11, phase: -1 },
   { id: "roxbury", label: "Roxbury St", x1: 560, y1: cy, x2: cx + rCircle, y2: cy, angle: Math.PI, speed: 25, closed: false, weight: 0.14, phase: 1 }
 ];
@@ -135,7 +135,8 @@ async function pollLiveStatus() {
   }
 }
 
-// 75-second coordinated signal cycle (6 AM - 11 PM), flashing yield overnight (11 PM - 6 AM) & Washington St yield-only
+// 75-second 2-phase signal cycle (6 AM - 11 PM):
+// Phase 0: Main St & Court St (40s) | Phase 1: West St & Roxbury St (35s) | Washington St: Yield-only
 function getSignalState(approach, nowMs) {
   if (approach.phase === -1) {
     return "yield";
@@ -147,14 +148,12 @@ function getSignalState(approach, nowMs) {
   const cycleSec = (nowMs / 1000) % 75;
   let activePhase = 0;
   let phaseElapsed = cycleSec;
-  let phaseDuration = 30;
+  let phaseDuration = 40;
 
-  if (cycleSec < 30) {
-    activePhase = 0; phaseElapsed = cycleSec; phaseDuration = 30;       // Main St
-  } else if (cycleSec < 55) {
-    activePhase = 1; phaseElapsed = cycleSec - 30; phaseDuration = 25;  // West & Roxbury
+  if (cycleSec < 40) {
+    activePhase = 0; phaseElapsed = cycleSec; phaseDuration = 40;       // Main St & Court St
   } else {
-    activePhase = 2; phaseElapsed = cycleSec - 55; phaseDuration = 20;  // Court St
+    activePhase = 1; phaseElapsed = cycleSec - 40; phaseDuration = 35;  // West St & Roxbury St
   }
 
   if (approach.phase !== activePhase) return "red";
