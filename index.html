@@ -214,6 +214,7 @@ function spawnVehicle() {
     t: 0,
     circleAngle: app.entryAngle,
     targetAngle: exit.entryAngle,
+    stoppedAtSignal: false,
     v: 1.5,
     color: Math.random() < 0.1 ? "#f59e0b" : "#38bdf8"
   });
@@ -227,9 +228,10 @@ function normalizePosAngle(rad) {
 
 function isCircleEntryClear(entryAngle) {
   // Vehicles travel counter-clockwise (circleAngle decreases), so check oncoming traffic slightly clockwise
+  // Ignore vehicles safely held behind a red circle signal so West St doesn't deadlock on green
   const yieldArc = weatherState.precipIn > 0 ? 0.52 : 0.42;
   for (const other of vehicles) {
-    if (other.state === "circle") {
+    if (other.state === "circle" && !other.stoppedAtSignal) {
       const ahead = normalizePosAngle(other.circleAngle - entryAngle);
       if (ahead > 0.02 && ahead < yieldArc) {
         return false;
@@ -369,6 +371,7 @@ function step() {
     const maxV = (veh.app.speed / 25) * 0.11 * wxSpeedFactor * dtScale;
 
     if (veh.state === "in") {
+      veh.stoppedAtSignal = false;
       const len = veh.app.len;
       const stopT = Math.max(0.75, (len - 14) / len);
       let stepPx = maxV * (1 - 0.55 * veh.t);
@@ -414,6 +417,7 @@ function step() {
 
     } else if (veh.state === "circle") {
       let stepRad = 0.0022 * (veh.app.speed / 25) * wxSpeedFactor * dtScale;
+      veh.stoppedAtSignal = false;
 
       // Car-following spacing inside the rotary (counter-clockwise = decreasing angle)
       let minAngleAhead = Infinity;
@@ -434,6 +438,7 @@ function step() {
       if (mustStopAtCircleSig && distToCircleStop > 0 && distToCircleStop < 0.22) {
         if (distToCircleStop <= 0.025) {
           stepRad = 0;
+          veh.stoppedAtSignal = true;
         } else {
           stepRad = Math.min(stepRad, distToCircleStop * 0.25);
         }
@@ -450,6 +455,7 @@ function step() {
       drawCar(x, y, veh.circleAngle - Math.PI/2, veh.color);
 
     } else {
+      veh.stoppedAtSignal = false;
       const len = veh.exit.len;
       let stepPx = maxV;
 
