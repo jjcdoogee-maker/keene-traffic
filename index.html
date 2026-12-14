@@ -28,7 +28,7 @@
   <div class="panel">
     <div class="stat"><span>Data Feed:</span><strong id="feedStatus">Initializing...</strong></div>
     <div class="stat"><span>Signal Mode:</span><strong id="signalStatus">Auto</strong></div>
-    <div class="stat"><span>Avg Speed:</span><strong id="avgSpeed">25 mph</strong></div>
+    <div class="stat"><span>Avg Speed:</span><strong id="avgSpeed">25.0 mph</strong></div>
     <div class="stat"><span>Active Vehicles:</span><strong id="vehCount">0</strong></div>
     <div class="stat"><span>Est. Flow Rate:</span><strong id="flowRate">0 veh/h</strong></div>
     <label>Traffic Volume Override: <span id="volVal">Auto</span>
@@ -485,7 +485,7 @@ function step() {
   });
 
   document.getElementById("vehCount").textContent = vehicles.length;
-  document.getElementById("avgSpeed").textContent = vehicles.length ? Math.round(speedSum / vehicles.length) + " mph" : "25 mph";
+  document.getElementById("avgSpeed").textContent = vehicles.length ? (speedSum / vehicles.length).toFixed(1) + " mph" : "25.0 mph";
   document.getElementById("flowRate").textContent = Math.round(spawnRate * 60 * 1600) + " veh/h";
   requestAnimationFrame(step);
 }
