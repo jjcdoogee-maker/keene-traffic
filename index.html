@@ -138,7 +138,7 @@ async function pollLiveStatus() {
 // 75-second coordinated signal cycle (6 AM - 11 PM), flashing yield overnight (11 PM - 6 AM) & Washington St yield-only
 function getSignalState(approach, nowMs) {
   if (approach.phase === -1) {
-    return "flash";
+    return "yield";
   }
   const hr = new Date().getHours();
   if (hr >= 23 || hr < 6) {
@@ -160,6 +160,23 @@ function getSignalState(approach, nowMs) {
   if (approach.phase !== activePhase) return "red";
   if (phaseElapsed >= phaseDuration - 3.5) return "yellow";
   return "green";
+}
+
+function drawYieldSign(x, y) {
+  ctx.save();
+  ctx.translate(x, y);
+  // Inverted triangle (point down, standard Yield road sign)
+  ctx.beginPath();
+  ctx.moveTo(-6, -5);
+  ctx.lineTo(6, -5);
+  ctx.lineTo(0, 6);
+  ctx.closePath();
+  ctx.fillStyle = "#f8fafc";
+  ctx.fill();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = "#ef4444";
+  ctx.stroke();
+  ctx.restore();
 }
 
 function pickWeightedApproach(list) {
@@ -253,7 +270,7 @@ function step() {
   ctx.arc(cx, cy, rCircle - 14, 0, Math.PI * 2);
   ctx.fill();
 
-  // Stop bars and traffic signal indicators at each open approach
+  // Stop bars, yield signs, and traffic signal indicators at each open approach
   const flashOn = Math.floor(nowMs / 550) % 2 === 0;
   for (const a of approaches) {
     const sig = getSignalState(a, nowMs);
@@ -262,7 +279,7 @@ function step() {
     const sx = a.x1 + (a.x2 - a.x1) * ratio + Math.cos(a.angle + Math.PI/2) * 5;
     const sy = a.y1 + (a.y2 - a.y1) * ratio + Math.sin(a.angle + Math.PI/2) * 5;
 
-    // White stop line across incoming lane
+    // White stop/yield line across incoming lane
     ctx.save();
     ctx.translate(sx, sy);
     ctx.rotate(a.angle);
@@ -274,18 +291,24 @@ function step() {
     ctx.stroke();
     ctx.restore();
 
-    // Signal lamp dot beside the stop line
-    const lx = sx + Math.cos(a.angle + Math.PI/2) * 11;
-    const ly = sy + Math.sin(a.angle + Math.PI/2) * 11;
-    let lampColor = "#22c55e";
-    if (a.closed || sig === "red") lampColor = "#ef4444";
-    else if (sig === "yellow") lampColor = "#facc15";
-    else if (sig === "flash") lampColor = flashOn ? "#facc15" : "#475569";
+    const lx = sx + Math.cos(a.angle + Math.PI/2) * 12;
+    const ly = sy + Math.sin(a.angle + Math.PI/2) * 12;
 
-    ctx.fillStyle = lampColor;
-    ctx.beginPath();
-    ctx.arc(lx, ly, 3.5, 0, Math.PI * 2);
-    ctx.fill();
+    if (a.phase === -1 && !a.closed) {
+      // Non-flashing Yield triangle road sign for Washington St
+      drawYieldSign(lx, ly);
+    } else {
+      // Signal lamp dot beside the stop line for signalized approaches
+      let lampColor = "#22c55e";
+      if (a.closed || sig === "red") lampColor = "#ef4444";
+      else if (sig === "yellow") lampColor = "#facc15";
+      else if (sig === "flash") lampColor = flashOn ? "#facc15" : "#475569";
+
+      ctx.fillStyle = lampColor;
+      ctx.beginPath();
+      ctx.arc(lx, ly, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
 
     if (a.closed) {
       ctx.fillStyle = "#ef4444";
