@@ -48,11 +48,11 @@ const ctx = canvas.getContext("2d");
 const cx = 280, cy = 220, rCircle = 54;
 
 const approaches = [
-  { id: "main", label: "Main St", x1: cx, y1: 480, x2: cx, y2: cy + rCircle, angle: -Math.PI/2, speed: 25, closed: false, weight: 0.31, phase: 0 },
-  { id: "west", label: "West St", x1: 0, y1: cy, x2: cx - rCircle, y2: cy, angle: 0, speed: 25, closed: false, weight: 0.27, phase: 1 },
-  { id: "court", label: "Court St", x1: 95, y1: 0, x2: cx - 38, y2: cy - 38, angle: Math.PI/4, speed: 25, closed: false, weight: 0.17, phase: -1 },
-  { id: "washington", label: "Washington St", x1: cx, y1: 0, x2: cx, y2: cy - rCircle, angle: Math.PI/2, speed: 25, closed: false, weight: 0.11, phase: -1 },
-  { id: "roxbury", label: "Roxbury St", x1: 560, y1: cy, x2: cx + rCircle, y2: cy, angle: Math.PI, speed: 25, closed: false, weight: 0.14, phase: 1 }
+  { id: "main", label: "Main St", x1: cx, y1: 480, x2: cx, y2: cy + rCircle, speed: 25, closed: false, weight: 0.31, phase: 0 },
+  { id: "west", label: "West St", x1: 0, y1: cy, x2: cx - rCircle, y2: cy, speed: 25, closed: false, weight: 0.27, phase: 1 },
+  { id: "court", label: "Court St", x1: 195, y1: 0, x2: cx - 20, y2: cy - 50, speed: 25, closed: false, weight: 0.17, phase: -1 },
+  { id: "washington", label: "Washington St", x1: 370, y1: 0, x2: cx + 21, y2: cy - 50, speed: 25, closed: false, weight: 0.11, phase: -1 },
+  { id: "roxbury", label: "Roxbury St", x1: 560, y1: cy, x2: cx + rCircle, y2: cy, speed: 25, closed: false, weight: 0.14, phase: 1 }
 ];
 
 // Northwest inner-island perimeter signal (opposite the upper/north side of West St, synced on Phase 0 with Main St)
@@ -60,6 +60,7 @@ const circleSignal = { phase: 0, angle: -2.85 };
 
 for (const a of approaches) {
   a.len = Math.hypot(a.x2 - a.x1, a.y2 - a.y1);
+  a.angle = Math.atan2(a.y2 - a.y1, a.x2 - a.x1);
   a.entryAngle = Math.atan2(a.y2 - cy, a.x2 - cx);
 }
 
@@ -358,8 +359,8 @@ function step() {
   ctx.font = "12px system-ui";
   ctx.fillText("Main St", cx + 16, 462);
   ctx.fillText("West St", 12, cy - 16);
-  ctx.fillText("Court St", 42, 24);
-  ctx.fillText("Washington St", cx + 16, 20);
+  ctx.fillText("Court St", 128, 22);
+  ctx.fillText("Washington St", 386, 22);
   ctx.fillText("Roxbury St", 482, cy - 16);
 
   const minGapPx = weatherState.precipIn > 0 ? 23 : 18;
