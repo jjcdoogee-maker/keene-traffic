@@ -46,22 +46,31 @@
 const canvas = document.getElementById("sim");
 const ctx = canvas.getContext("2d");
 const cx = 280, cy = 220, rCircle = 54;
+const yBottom = cy + rCircle; // 274: straight east-west tangent across bottom of Central Square
 
 const approaches = [
-  { id: "main", label: "Main St", x1: cx, y1: 480, x2: cx, y2: cy + rCircle, speed: 25, closed: false, weight: 0.31, phase: 0, width: 44, laneOffset: 11 },
-  { id: "west", label: "West St", x1: 0, y1: cy, x2: cx - rCircle, y2: cy, speed: 25, closed: false, weight: 0.27, phase: 1, width: 22, laneOffset: 5 },
+  { id: "main", label: "Main St", x1: cx, y1: 480, x2: cx, y2: yBottom, speed: 25, closed: false, weight: 0.31, phase: 0, width: 44, laneOffset: 11 },
+  { id: "west", label: "West St", x1: 0, y1: yBottom, x2: cx - 22, y2: yBottom, speed: 25, closed: false, weight: 0.27, phase: 1, width: 22, laneOffset: 5 },
   { id: "court", label: "Court St", x1: 120, y1: 0, x2: cx - 38, y2: cy - 38, speed: 25, closed: false, weight: 0.17, phase: -1, width: 22, laneOffset: 5 },
   { id: "washington", label: "Washington St", x1: 440, y1: 0, x2: cx + 38, y2: cy - 38, speed: 25, closed: false, weight: 0.11, phase: -1, width: 22, laneOffset: 5 },
-  { id: "roxbury", label: "Roxbury St", x1: 560, y1: cy, x2: cx + rCircle, y2: cy, speed: 25, closed: false, weight: 0.14, phase: 1, width: 22, laneOffset: 5 }
+  { id: "roxbury", label: "Roxbury St", x1: 560, y1: yBottom, x2: cx + 56, y2: yBottom, speed: 25, closed: false, weight: 0.14, phase: 1, width: 22, laneOffset: 5 }
 ];
 
-// Northwest inner-island perimeter signal (opposite upper/north side of West St, synced on Phase 0 with Main St)
-const circleSignal = { phase: 0, angle: -2.85 };
+// Southwest inner-island perimeter signal (~7:30 o'clock = 2.35 rad, synced on Phase 0 with Main St)
+const circleSignal = { phase: 0, angle: 2.35 };
 
 for (const a of approaches) {
   a.len = Math.hypot(a.x2 - a.x1, a.y2 - a.y1);
   a.angle = Math.atan2(a.y2 - a.y1, a.x2 - a.x1);
-  a.entryAngle = Math.atan2(a.y2 - cy, a.x2 - cx);
+  if (a.id === "west") {
+    a.entryAngle = Math.PI * 0.65; // Smooth southwest sweep for West St
+  } else if (a.id === "roxbury") {
+    a.entryAngle = Math.PI * 0.30; // Smooth southeast sweep for Roxbury St
+  } else if (a.id === "main") {
+    a.entryAngle = Math.PI * 0.45; // Bottom center-right (Main & Roxbury corner)
+  } else {
+    a.entryAngle = Math.atan2(a.y2 - cy, a.x2 - cx);
+  }
 }
 
 // Keene, NH hourly baseline spawn rates (00:00 - 23:00) scaled to NHDOT small-city arterial distribution
@@ -141,7 +150,8 @@ async function pollLiveStatus() {
 }
 
 // 75-second 2-phase signal cycle (6 AM - 11 PM):
-// Phase 0: Main St & NW Inner-Circle Signal (40s) | Phase 1: West St & Roxbury St (35s) | Court & Washington: Yield-only
+// Phase 0: Main St (corner of Main & Roxbury) & ~7:30 Inner-Circle Signal (40s)
+// Phase 1: West St (corner of West & Main) & Roxbury St (north corner of Roxbury) (35s)
 function getSignalState(approachOrSignal, nowMs) {
   if (approachOrSignal.phase === -1) {
     return "yield";
@@ -156,7 +166,7 @@ function getSignalState(approachOrSignal, nowMs) {
   let phaseDuration = 40;
 
   if (cycleSec < 40) {
-    activePhase = 0; phaseElapsed = cycleSec; phaseDuration = 40;       // Main St & NW Inner Circle
+    activePhase = 0; phaseElapsed = cycleSec; phaseDuration = 40;       // Main St & 7:30 Inner Circle
   } else {
     activePhase = 1; phaseElapsed = cycleSec - 40; phaseDuration = 35;  // West St & Roxbury St
   }
@@ -214,6 +224,10 @@ function spawnVehicle() {
     circleAngle: app.entryAngle,
     targetAngle: exit.entryAngle,
     stoppedAtSignal: false,
+    blendT: 1,
+    blendFromX: 0,
+    blendFromY: 0,
+    blendFromAng: 0,
     v: 1.5,
     color: Math.random() < 0.1 ? "#f59e0b" : "#38bdf8"
   });
@@ -223,6 +237,13 @@ function normalizePosAngle(rad) {
   let a = rad % (Math.PI * 2);
   if (a < 0) a += Math.PI * 2;
   return a;
+}
+
+function lerpAngle(a, b, t) {
+  let diff = (b - a) % (Math.PI * 2);
+  if (diff < -Math.PI) diff += Math.PI * 2;
+  if (diff > Math.PI) diff -= Math.PI * 2;
+  return a + diff * t;
 }
 
 function isCircleEntryClear(entryAngle) {
@@ -258,6 +279,7 @@ function step() {
   }
 
   ctx.strokeStyle = roadColor;
+  ctx.fillStyle = roadColor;
   for (const a of approaches) {
     ctx.lineWidth = a.width;
     ctx.beginPath();
@@ -265,7 +287,28 @@ function step() {
     ctx.lineTo(a.x2, a.y2);
     ctx.stroke();
   }
+  // Connect Roxbury St cleanly to the southeast curve of the circle
   ctx.lineWidth = 22;
+  ctx.beginPath();
+  ctx.moveTo(cx + 22, yBottom);
+  ctx.lineTo(cx + 56, yBottom);
+  ctx.stroke();
+
+  // Smooth flared aprons eliminating sharp north-side corners on West St and Roxbury St
+  ctx.beginPath();
+  ctx.moveTo(cx - 54, cy);
+  ctx.quadraticCurveTo(cx - 56, yBottom - 11, cx - 82, yBottom - 11);
+  ctx.lineTo(cx - 22, yBottom - 11);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.moveTo(cx + 54, cy);
+  ctx.quadraticCurveTo(cx + 56, yBottom - 11, cx + 82, yBottom - 11);
+  ctx.lineTo(cx + 22, yBottom - 11);
+  ctx.closePath();
+  ctx.fill();
+
   ctx.beginPath();
   ctx.arc(cx, cy, rCircle, 0, Math.PI * 2);
   ctx.stroke();
@@ -299,9 +342,18 @@ function step() {
     ctx.stroke();
     ctx.restore();
 
-    const sideOffset = a.id === "main" ? 18 : 12;
-    const lx = sx + Math.cos(a.angle + Math.PI/2) * sideOffset;
-    const ly = sy + Math.sin(a.angle + Math.PI/2) * sideOffset;
+    let lx = sx + Math.cos(a.angle + Math.PI/2) * 12;
+    let ly = sy + Math.sin(a.angle + Math.PI/2) * 12;
+    if (a.id === "west") {
+      lx = cx - 26;
+      ly = yBottom + 15; // Southwest corner (West St & Main St)
+    } else if (a.id === "main") {
+      lx = cx + 26;
+      ly = yBottom + 15; // Southeast corner (Main St & Roxbury St)
+    } else if (a.id === "roxbury") {
+      lx = cx + 66;
+      ly = yBottom - 15; // North corner of Roxbury St aligned with its stop bar
+    }
 
     if (a.phase === -1 && !a.closed) {
       drawYieldSign(lx, ly);
@@ -323,7 +375,7 @@ function step() {
     }
   }
 
-  // Northwest inner-circle perimeter signal (opposite upper/north side of West St, synced with Main St Phase 0)
+  // Southwest (~7:30) inner-circle perimeter signal (synced with Main St Phase 0)
   const cSig = getSignalState(circleSignal, nowMs);
   const csx = cx + Math.cos(circleSignal.angle) * rCircle;
   const csy = cy + Math.sin(circleSignal.angle) * rCircle;
@@ -353,10 +405,10 @@ function step() {
   ctx.fillStyle = "#cbd5e1";
   ctx.font = "12px system-ui";
   ctx.fillText("Main St", cx + 28, 462);
-  ctx.fillText("West St", 12, cy - 16);
+  ctx.fillText("West St", 12, yBottom - 16);
   ctx.fillText("Court St", 56, 24);
   ctx.fillText("Washington St", 448, 24);
-  ctx.fillText("Roxbury St", 482, cy - 16);
+  ctx.fillText("Roxbury St", 482, yBottom - 16);
 
   const minGapPx = weatherState.precipIn > 0 ? 23 : 18;
   const minCircleRad = minGapPx / rCircle;
@@ -402,14 +454,28 @@ function step() {
       }
 
       veh.t += stepPx / len;
+      const curX = veh.app.x1 + (veh.app.x2 - veh.app.x1) * Math.min(1, veh.t) + Math.cos(veh.app.angle + Math.PI/2) * veh.app.laneOffset;
+      const curY = veh.app.y1 + (veh.app.y2 - veh.app.y1) * Math.min(1, veh.t) + Math.sin(veh.app.angle + Math.PI/2) * veh.app.laneOffset;
+
       if (veh.t >= 1) {
-        veh.state = "circle";
-        veh.t = 0;
-        veh.circleAngle = veh.app.entryAngle;
+        veh.blendFromX = curX;
+        veh.blendFromY = curY;
+        veh.blendFromAng = veh.app.angle;
+        veh.blendT = 0;
+
+        if (
+          (veh.app.id === "west" && (veh.exit.id === "main" || veh.exit.id === "roxbury")) ||
+          (veh.app.id === "main" && veh.exit.id === "roxbury")
+        ) {
+          veh.state = "out";
+          veh.t = 0;
+        } else {
+          veh.state = "circle";
+          veh.t = 0;
+          veh.circleAngle = veh.app.entryAngle;
+        }
       }
-      const x = veh.app.x1 + (veh.app.x2 - veh.app.x1) * veh.t + Math.cos(veh.app.angle + Math.PI/2) * veh.app.laneOffset;
-      const y = veh.app.y1 + (veh.app.y2 - veh.app.y1) * veh.t + Math.sin(veh.app.angle + Math.PI/2) * veh.app.laneOffset;
-      drawCar(x, y, veh.app.angle, veh.color);
+      drawCar(curX, curY, veh.app.angle, veh.color);
 
     } else if (veh.state === "circle") {
       let stepRad = 0.0022 * (veh.app.speed / 25) * wxSpeedFactor * dtScale;
@@ -428,7 +494,7 @@ function step() {
         stepRad *= gapRatio;
       }
 
-      // Obey northwest inner-circle signal (opposite upper West St) when Phase 0 is Red/Yellow
+      // Obey ~7:30 inner-circle signal when Phase 0 is Red/Yellow
       const distToCircleStop = normalizePosAngle(veh.circleAngle - circleSignal.angle);
       const mustStopAtCircleSig = (cSig === "red" || (cSig === "yellow" && distToCircleStop > 0.04));
       if (mustStopAtCircleSig && distToCircleStop > 0 && distToCircleStop < 0.22) {
@@ -441,14 +507,28 @@ function step() {
       }
 
       veh.circleAngle -= stepRad;
+      const targetX = cx + Math.cos(veh.circleAngle) * rCircle;
+      const targetY = cy + Math.sin(veh.circleAngle) * rCircle;
+      const targetAng = veh.circleAngle - Math.PI/2;
+
+      if (veh.blendT < 1) {
+        veh.blendT = Math.min(1, veh.blendT + 0.045 * dtScale);
+      }
+      const ease = veh.blendT * veh.blendT * (3 - 2 * veh.blendT);
+      const drawX = veh.blendFromX + (targetX - veh.blendFromX) * ease;
+      const drawY = veh.blendFromY + (targetY - veh.blendFromY) * ease;
+      const drawAng = lerpAngle(veh.blendFromAng, targetAng, ease);
+
       const diff = normalizePosAngle(veh.circleAngle - veh.targetAngle);
       if (diff < 0.12) {
+        veh.blendFromX = drawX;
+        veh.blendFromY = drawY;
+        veh.blendFromAng = drawAng;
+        veh.blendT = 0;
         veh.state = "out";
         veh.t = 0;
       }
-      const x = cx + Math.cos(veh.circleAngle) * rCircle;
-      const y = cy + Math.sin(veh.circleAngle) * rCircle;
-      drawCar(x, y, veh.circleAngle - Math.PI/2, veh.color);
+      drawCar(drawX, drawY, drawAng, veh.color);
 
     } else {
       veh.stoppedAtSignal = false;
@@ -470,9 +550,20 @@ function step() {
 
       veh.t += stepPx / len;
       if (veh.t >= 1) return false;
-      const x = veh.exit.x2 + (veh.exit.x1 - veh.exit.x2) * veh.t - Math.cos(veh.exit.angle + Math.PI/2) * veh.exit.laneOffset;
-      const y = veh.exit.y2 + (veh.exit.y1 - veh.exit.y2) * veh.t - Math.sin(veh.exit.angle + Math.PI/2) * veh.exit.laneOffset;
-      drawCar(x, y, veh.exit.angle + Math.PI, veh.color);
+
+      const targetX = veh.exit.x2 + (veh.exit.x1 - veh.exit.x2) * veh.t - Math.cos(veh.exit.angle + Math.PI/2) * veh.exit.laneOffset;
+      const targetY = veh.exit.y2 + (veh.exit.y1 - veh.exit.y2) * veh.t - Math.sin(veh.exit.angle + Math.PI/2) * veh.exit.laneOffset;
+      const targetAng = veh.exit.angle + Math.PI;
+
+      if (veh.blendT < 1) {
+        veh.blendT = Math.min(1, veh.blendT + 0.045 * dtScale);
+      }
+      const ease = veh.blendT * veh.blendT * (3 - 2 * veh.blendT);
+      const drawX = veh.blendFromX + (targetX - veh.blendFromX) * ease;
+      const drawY = veh.blendFromY + (targetY - veh.blendFromY) * ease;
+      const drawAng = lerpAngle(veh.blendFromAng, targetAng, ease);
+
+      drawCar(drawX, drawY, drawAng, veh.color);
     }
 
     speedSum += veh.app.speed;
