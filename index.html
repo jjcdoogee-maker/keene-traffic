@@ -63,11 +63,11 @@ for (const a of approaches) {
   a.len = Math.hypot(a.x2 - a.x1, a.y2 - a.y1);
   a.angle = Math.atan2(a.y2 - a.y1, a.x2 - a.x1);
   if (a.id === "west") {
-    a.entryAngle = Math.PI * 0.62; // Bottom-left corner (West & Main)
+    a.entryAngle = Math.PI * 0.65; // Smooth southwest sweep for West St
   } else if (a.id === "roxbury") {
-    a.entryAngle = Math.PI * 0.36; // East-southeast corner (north corner of Roxbury St)
+    a.entryAngle = Math.PI * 0.30; // Smooth southeast sweep for Roxbury St
   } else if (a.id === "main") {
-    a.entryAngle = Math.PI * 0.46; // Bottom center-right (Main & Roxbury corner)
+    a.entryAngle = Math.PI * 0.45; // Bottom center-right (Main & Roxbury corner)
   } else {
     a.entryAngle = Math.atan2(a.y2 - cy, a.x2 - cx);
   }
@@ -224,6 +224,10 @@ function spawnVehicle() {
     circleAngle: app.entryAngle,
     targetAngle: exit.entryAngle,
     stoppedAtSignal: false,
+    blendT: 1,
+    blendFromX: 0,
+    blendFromY: 0,
+    blendFromAng: 0,
     v: 1.5,
     color: Math.random() < 0.1 ? "#f59e0b" : "#38bdf8"
   });
@@ -233,6 +237,13 @@ function normalizePosAngle(rad) {
   let a = rad % (Math.PI * 2);
   if (a < 0) a += Math.PI * 2;
   return a;
+}
+
+function lerpAngle(a, b, t) {
+  let diff = (b - a) % (Math.PI * 2);
+  if (diff < -Math.PI) diff += Math.PI * 2;
+  if (diff > Math.PI) diff -= Math.PI * 2;
+  return a + diff * t;
 }
 
 function isCircleEntryClear(entryAngle) {
@@ -268,6 +279,7 @@ function step() {
   }
 
   ctx.strokeStyle = roadColor;
+  ctx.fillStyle = roadColor;
   for (const a of approaches) {
     ctx.lineWidth = a.width;
     ctx.beginPath();
@@ -281,6 +293,21 @@ function step() {
   ctx.moveTo(cx + 22, yBottom);
   ctx.lineTo(cx + 56, yBottom);
   ctx.stroke();
+
+  // Smooth flared aprons eliminating sharp north-side corners on West St and Roxbury St
+  ctx.beginPath();
+  ctx.moveTo(cx - 54, cy);
+  ctx.quadraticCurveTo(cx - 56, yBottom - 11, cx - 82, yBottom - 11);
+  ctx.lineTo(cx - 22, yBottom - 11);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.moveTo(cx + 54, cy);
+  ctx.quadraticCurveTo(cx + 56, yBottom - 11, cx + 82, yBottom - 11);
+  ctx.lineTo(cx + 22, yBottom - 11);
+  ctx.closePath();
+  ctx.fill();
 
   ctx.beginPath();
   ctx.arc(cx, cy, rCircle, 0, Math.PI * 2);
@@ -427,7 +454,15 @@ function step() {
       }
 
       veh.t += stepPx / len;
+      const curX = veh.app.x1 + (veh.app.x2 - veh.app.x1) * Math.min(1, veh.t) + Math.cos(veh.app.angle + Math.PI/2) * veh.app.laneOffset;
+      const curY = veh.app.y1 + (veh.app.y2 - veh.app.y1) * Math.min(1, veh.t) + Math.sin(veh.app.angle + Math.PI/2) * veh.app.laneOffset;
+
       if (veh.t >= 1) {
+        veh.blendFromX = curX;
+        veh.blendFromY = curY;
+        veh.blendFromAng = veh.app.angle;
+        veh.blendT = 0;
+
         if (
           (veh.app.id === "west" && (veh.exit.id === "main" || veh.exit.id === "roxbury")) ||
           (veh.app.id === "main" && veh.exit.id === "roxbury")
@@ -440,9 +475,7 @@ function step() {
           veh.circleAngle = veh.app.entryAngle;
         }
       }
-      const x = veh.app.x1 + (veh.app.x2 - veh.app.x1) * veh.t + Math.cos(veh.app.angle + Math.PI/2) * veh.app.laneOffset;
-      const y = veh.app.y1 + (veh.app.y2 - veh.app.y1) * veh.t + Math.sin(veh.app.angle + Math.PI/2) * veh.app.laneOffset;
-      drawCar(x, y, veh.app.angle, veh.color);
+      drawCar(curX, curY, veh.app.angle, veh.color);
 
     } else if (veh.state === "circle") {
       let stepRad = 0.0022 * (veh.app.speed / 25) * wxSpeedFactor * dtScale;
@@ -474,14 +507,28 @@ function step() {
       }
 
       veh.circleAngle -= stepRad;
+      const targetX = cx + Math.cos(veh.circleAngle) * rCircle;
+      const targetY = cy + Math.sin(veh.circleAngle) * rCircle;
+      const targetAng = veh.circleAngle - Math.PI/2;
+
+      if (veh.blendT < 1) {
+        veh.blendT = Math.min(1, veh.blendT + 0.045 * dtScale);
+      }
+      const ease = veh.blendT * veh.blendT * (3 - 2 * veh.blendT);
+      const drawX = veh.blendFromX + (targetX - veh.blendFromX) * ease;
+      const drawY = veh.blendFromY + (targetY - veh.blendFromY) * ease;
+      const drawAng = lerpAngle(veh.blendFromAng, targetAng, ease);
+
       const diff = normalizePosAngle(veh.circleAngle - veh.targetAngle);
       if (diff < 0.12) {
+        veh.blendFromX = drawX;
+        veh.blendFromY = drawY;
+        veh.blendFromAng = drawAng;
+        veh.blendT = 0;
         veh.state = "out";
         veh.t = 0;
       }
-      const x = cx + Math.cos(veh.circleAngle) * rCircle;
-      const y = cy + Math.sin(veh.circleAngle) * rCircle;
-      drawCar(x, y, veh.circleAngle - Math.PI/2, veh.color);
+      drawCar(drawX, drawY, drawAng, veh.color);
 
     } else {
       veh.stoppedAtSignal = false;
@@ -503,9 +550,20 @@ function step() {
 
       veh.t += stepPx / len;
       if (veh.t >= 1) return false;
-      const x = veh.exit.x2 + (veh.exit.x1 - veh.exit.x2) * veh.t - Math.cos(veh.exit.angle + Math.PI/2) * veh.exit.laneOffset;
-      const y = veh.exit.y2 + (veh.exit.y1 - veh.exit.y2) * veh.t - Math.sin(veh.exit.angle + Math.PI/2) * veh.exit.laneOffset;
-      drawCar(x, y, veh.exit.angle + Math.PI, veh.color);
+
+      const targetX = veh.exit.x2 + (veh.exit.x1 - veh.exit.x2) * veh.t - Math.cos(veh.exit.angle + Math.PI/2) * veh.exit.laneOffset;
+      const targetY = veh.exit.y2 + (veh.exit.y1 - veh.exit.y2) * veh.t - Math.sin(veh.exit.angle + Math.PI/2) * veh.exit.laneOffset;
+      const targetAng = veh.exit.angle + Math.PI;
+
+      if (veh.blendT < 1) {
+        veh.blendT = Math.min(1, veh.blendT + 0.045 * dtScale);
+      }
+      const ease = veh.blendT * veh.blendT * (3 - 2 * veh.blendT);
+      const drawX = veh.blendFromX + (targetX - veh.blendFromX) * ease;
+      const drawY = veh.blendFromY + (targetY - veh.blendFromY) * ease;
+      const drawAng = lerpAngle(veh.blendFromAng, targetAng, ease);
+
+      drawCar(drawX, drawY, drawAng, veh.color);
     }
 
     speedSum += veh.app.speed;
