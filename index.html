@@ -28,6 +28,8 @@
   <div class="panel">
     <div class="stat"><span>Data Feed:</span><strong id="feedStatus">Initializing...</strong></div>
     <div class="stat"><span>Signal Mode:</span><strong id="signalStatus">Auto</strong></div>
+    <div class="stat"><span>Precipitation:</span><strong id="precipStatus">0.00 in/h</strong></div>
+    <div class="stat"><span>Road Surface:</span><strong id="roadStatus">Dry</strong></div>
     <div class="stat"><span>Avg Speed:</span><strong id="avgSpeed">25.0 mph</strong></div>
     <div class="stat"><span>Active Vehicles:</span><strong id="vehCount">0</strong></div>
     <div class="stat"><span>Est. Flow Rate:</span><strong id="flowRate">0 veh/h</strong></div>
@@ -98,6 +100,18 @@ document.getElementById("constToggle").addEventListener("change", e => {
   approaches.find(a => a.id === "roxbury").closed = e.target.checked;
 });
 
+function getRoadCondition(tempF, precipIn) {
+  if (precipIn > 0) {
+    if (tempF <= 30) return { precipText: `${precipIn.toFixed(2)} in/h (Snow)`, roadText: "Snow / Ice" };
+    if (tempF <= 34) return { precipText: `${precipIn.toFixed(2)} in/h (Mix)`, roadText: "Slush / Wet" };
+    return { precipText: `${precipIn.toFixed(2)} in/h (Rain)`, roadText: "Wet" };
+  }
+  return {
+    precipText: "0.00 in/h (None)",
+    roadText: tempF <= 32 ? "Cold / Dry" : "Dry"
+  };
+}
+
 async function pollLiveStatus() {
   try {
     const res = await fetch("live_status.json?t=" + Date.now());
@@ -106,10 +120,11 @@ async function pollLiveStatus() {
     weatherState.tempF = data.weather.temp_f;
     weatherState.precipIn = data.weather.precip_in || 0;
 
-    let wxTag = "";
-    if (weatherState.precipIn > 0) {
-      wxTag = weatherState.tempF <= 32 ? " | Snow/Ice" : " | Wet Road";
-    }
+    const cond = getRoadCondition(weatherState.tempF, weatherState.precipIn);
+    document.getElementById("precipStatus").textContent = cond.precipText;
+    document.getElementById("roadStatus").textContent = cond.roadText;
+
+    const wxTag = weatherState.precipIn > 0 ? ` | ${cond.roadText}` : "";
     document.getElementById("weatherBadge").textContent =
       `Keene: ${data.weather.temp_f}°F | Wind ${data.weather.wind_mph} mph${wxTag}`;
     const timeStr = new Date(data.updated_utc).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
@@ -137,6 +152,8 @@ async function pollLiveStatus() {
     if (!manualOverride) spawnRate = getKeeneBaseFlow();
     document.getElementById("feedStatus").textContent = "Clock Baseline";
     document.getElementById("weatherBadge").textContent = "Keene, NH (Local Clock)";
+    document.getElementById("precipStatus").textContent = "N/A";
+    document.getElementById("roadStatus").textContent = "Baseline";
   }
 }
 
@@ -251,13 +268,8 @@ function step() {
 
   ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-  // Road surface color adapts subtly to wet or snow/ice conditions
-  let roadColor = "#334155";
-  if (weatherState.precipIn > 0) {
-    roadColor = weatherState.tempF <= 32 ? "#3b4c63" : "#243042";
-  }
-
-  ctx.strokeStyle = roadColor;
+  // Keep clean schematic road color unchanged
+  ctx.strokeStyle = "#334155";
   for (const a of approaches) {
     ctx.lineWidth = a.width;
     ctx.beginPath();
@@ -364,7 +376,8 @@ function step() {
 
   let speedSum = 0;
   vehicles = vehicles.filter(veh => {
-    const maxV = (veh.app.speed / 25) * 0.11 * wxSpeedFactor * dtScale;
+    const effectiveSpeed = veh.app.speed * wxSpeedFactor;
+    const maxV = (effectiveSpeed / 25) * 0.11 * dtScale;
 
     if (veh.state === "in") {
       veh.stoppedAtSignal = false;
@@ -412,7 +425,7 @@ function step() {
       drawCar(x, y, veh.app.angle, veh.color);
 
     } else if (veh.state === "circle") {
-      let stepRad = 0.0022 * (veh.app.speed / 25) * wxSpeedFactor * dtScale;
+      let stepRad = 0.0022 * (effectiveSpeed / 25) * dtScale;
       veh.stoppedAtSignal = false;
 
       // Car-following spacing inside the rotary (counter-clockwise = decreasing angle)
@@ -475,12 +488,12 @@ function step() {
       drawCar(x, y, veh.exit.angle + Math.PI, veh.color);
     }
 
-    speedSum += veh.app.speed;
+    speedSum += effectiveSpeed;
     return true;
   });
 
   document.getElementById("vehCount").textContent = vehicles.length;
-  document.getElementById("avgSpeed").textContent = vehicles.length ? (speedSum / vehicles.length).toFixed(1) + " mph" : "25.0 mph";
+  document.getElementById("avgSpeed").textContent = vehicles.length ? (speedSum / vehicles.length).toFixed(1) + " mph" : (25 * wxSpeedFactor).toFixed(1) + " mph";
   document.getElementById("flowRate").textContent = Math.round(spawnRate * 60 * 1600) + " veh/h";
   requestAnimationFrame(step);
 }
