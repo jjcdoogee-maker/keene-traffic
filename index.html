@@ -53,7 +53,7 @@ const approaches = [
   { id: "west", label: "West St", x1: 0, y1: yBottom, x2: cx - 22, y2: yBottom, speed: 25, closed: false, weight: 0.27, phase: 1, width: 22, laneOffset: 5 },
   { id: "court", label: "Court St", x1: 120, y1: 0, x2: cx - 38, y2: cy - 38, speed: 25, closed: false, weight: 0.17, phase: -1, width: 22, laneOffset: 5 },
   { id: "washington", label: "Washington St", x1: 440, y1: 0, x2: cx + 38, y2: cy - 38, speed: 25, closed: false, weight: 0.11, phase: -1, width: 22, laneOffset: 5 },
-  { id: "roxbury", label: "Roxbury St", x1: 560, y1: yBottom, x2: cx + 22, y2: yBottom, speed: 25, closed: false, weight: 0.14, phase: 1, width: 22, laneOffset: 5 }
+  { id: "roxbury", label: "Roxbury St", x1: 560, y1: yBottom, x2: cx + 56, y2: yBottom, speed: 25, closed: false, weight: 0.14, phase: 1, width: 22, laneOffset: 5 }
 ];
 
 // Southwest inner-island perimeter signal (~7:30 o'clock = 2.35 rad, synced on Phase 0 with Main St)
@@ -65,7 +65,7 @@ for (const a of approaches) {
   if (a.id === "west") {
     a.entryAngle = Math.PI * 0.62; // Bottom-left corner (West & Main)
   } else if (a.id === "roxbury") {
-    a.entryAngle = Math.PI * 0.38; // Bottom-right corner (Main & Roxbury)
+    a.entryAngle = Math.PI * 0.36; // East-southeast corner (north corner of Roxbury St)
   } else if (a.id === "main") {
     a.entryAngle = Math.PI * 0.46; // Bottom center-right (Main & Roxbury corner)
   } else {
@@ -275,7 +275,13 @@ function step() {
     ctx.lineTo(a.x2, a.y2);
     ctx.stroke();
   }
+  // Connect Roxbury St cleanly to the southeast curve of the circle
   ctx.lineWidth = 22;
+  ctx.beginPath();
+  ctx.moveTo(cx + 22, yBottom);
+  ctx.lineTo(cx + 56, yBottom);
+  ctx.stroke();
+
   ctx.beginPath();
   ctx.arc(cx, cy, rCircle, 0, Math.PI * 2);
   ctx.stroke();
@@ -318,8 +324,8 @@ function step() {
       lx = cx + 26;
       ly = yBottom + 15; // Southeast corner (Main St & Roxbury St)
     } else if (a.id === "roxbury") {
-      lx = cx + 52;
-      ly = yBottom - 15; // North corner of Roxbury St (moved east outside the circle)
+      lx = cx + 66;
+      ly = yBottom - 15; // North corner of Roxbury St aligned with its stop bar
     }
 
     if (a.phase === -1 && !a.closed) {
