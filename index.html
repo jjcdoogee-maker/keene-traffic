@@ -150,8 +150,8 @@ async function pollLiveStatus() {
 }
 
 // 75-second 2-phase signal cycle (6 AM - 11 PM):
-// Phase 0: Main St (north corner of Roxbury) & ~7:30 Inner-Circle Signal (40s)
-// Phase 1: West St (at West/Main corner) & Roxbury St (35s) | Court & Washington: Yield-only
+// Phase 0: Main St (corner of Main & Roxbury) & ~7:30 Inner-Circle Signal (40s)
+// Phase 1: West St (corner of West & Main) & Roxbury St (north corner of Roxbury) (35s)
 function getSignalState(approachOrSignal, nowMs) {
   if (approachOrSignal.phase === -1) {
     return "yield";
@@ -313,8 +313,11 @@ function step() {
     let ly = sy + Math.sin(a.angle + Math.PI/2) * 12;
     if (a.id === "west") {
       lx = cx - 26;
-      ly = yBottom + 14; // Corner of West St & Main St
+      ly = yBottom + 15; // Southwest corner (West St & Main St)
     } else if (a.id === "main") {
+      lx = cx + 26;
+      ly = yBottom + 15; // Southeast corner (Main St & Roxbury St)
+    } else if (a.id === "roxbury") {
       lx = cx + 26;
       ly = yBottom - 15; // North corner of Roxbury St
     }
