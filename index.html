@@ -46,22 +46,32 @@
 const canvas = document.getElementById("sim");
 const ctx = canvas.getContext("2d");
 const cx = 280, cy = 220, rCircle = 54;
+const yBottom = cy + rCircle; // 274: straight east-west tangent across bottom of Central Square
 
 const approaches = [
-  { id: "main", label: "Main St", x1: cx, y1: 480, x2: cx, y2: cy + rCircle, speed: 25, closed: false, weight: 0.31, phase: 0 },
-  { id: "west", label: "West St", x1: 0, y1: cy, x2: cx - rCircle, y2: cy, speed: 25, closed: false, weight: 0.27, phase: 1 },
-  { id: "court", label: "Court St", x1: 195, y1: 0, x2: cx - 20, y2: cy - 50, speed: 25, closed: false, weight: 0.17, phase: -1 },
-  { id: "washington", label: "Washington St", x1: 370, y1: 0, x2: cx + 21, y2: cy - 50, speed: 25, closed: false, weight: 0.11, phase: -1 },
-  { id: "roxbury", label: "Roxbury St", x1: 560, y1: cy, x2: cx + rCircle, y2: cy, speed: 25, closed: false, weight: 0.14, phase: 1 }
+  { id: "main", label: "Main St", x1: cx, y1: 480, x2: cx, y2: yBottom, speed: 25, closed: false, weight: 0.31, phase: 0 },
+  { id: "west", label: "West St", x1: 0, y1: yBottom, x2: cx - 14, y2: yBottom, speed: 25, closed: false, weight: 0.27, phase: 1 },
+  { id: "court", label: "Court St", x1: 120, y1: 0, x2: cx - 38, y2: cy - 38, speed: 25, closed: false, weight: 0.17, phase: -1 },
+  { id: "washington", label: "Washington St", x1: 440, y1: 0, x2: cx + 38, y2: cy - 38, speed: 25, closed: false, weight: 0.11, phase: -1 },
+  { id: "roxbury", label: "Roxbury St", x1: 560, y1: yBottom, x2: cx + 14, y2: yBottom, speed: 25, closed: false, weight: 0.14, phase: 1 }
 ];
 
-// Northwest inner-island perimeter signal (opposite the upper/north side of West St, synced on Phase 0 with Main St)
+// Northwest inner-island perimeter signal (synced on Phase 0 with Main St)
 const circleSignal = { phase: 0, angle: -2.85 };
 
 for (const a of approaches) {
   a.len = Math.hypot(a.x2 - a.x1, a.y2 - a.y1);
   a.angle = Math.atan2(a.y2 - a.y1, a.x2 - a.x1);
-  a.entryAngle = Math.atan2(a.y2 - cy, a.x2 - cx);
+  // Map bottom tangent junctions cleanly onto the lower arc of the rotary
+  if (a.id === "west") {
+    a.entryAngle = Math.PI * 0.58; // Bottom-left corner (West & Main)
+  } else if (a.id === "roxbury") {
+    a.entryAngle = Math.PI * 0.42; // Bottom-right corner (Main & Roxbury)
+  } else if (a.id === "main") {
+    a.entryAngle = Math.PI * 0.48; // Bottom center-right (Main & Roxbury corner)
+  } else {
+    a.entryAngle = Math.atan2(a.y2 - cy, a.x2 - cx);
+  }
 }
 
 // Keene, NH hourly baseline spawn rates (00:00 - 23:00) scaled to NHDOT small-city arterial distribution
@@ -141,7 +151,8 @@ async function pollLiveStatus() {
 }
 
 // 75-second 2-phase signal cycle (6 AM - 11 PM):
-// Phase 0: Main St & NW Inner-Circle Signal (40s) | Phase 1: West St & Roxbury St (35s) | Court & Washington: Yield-only
+// Phase 0: Main St (at Main/Roxbury corner) & NW Inner-Circle Signal (40s)
+// Phase 1: West St (at West/Main corner) & Roxbury St (35s) | Court & Washington: Yield-only
 function getSignalState(approachOrSignal, nowMs) {
   if (approachOrSignal.phase === -1) {
     return "yield";
@@ -229,7 +240,6 @@ function normalizePosAngle(rad) {
 
 function isCircleEntryClear(entryAngle) {
   // Vehicles travel counter-clockwise (circleAngle decreases), so check oncoming traffic slightly clockwise
-  // Ignore vehicles safely held behind a red circle signal so West St doesn't deadlock on green
   const yieldArc = weatherState.precipIn > 0 ? 0.52 : 0.42;
   for (const other of vehicles) {
     if (other.state === "circle" && !other.stoppedAtSignal) {
@@ -302,14 +312,22 @@ function step() {
     ctx.stroke();
     ctx.restore();
 
-    const lx = sx + Math.cos(a.angle + Math.PI/2) * 12;
-    const ly = sy + Math.sin(a.angle + Math.PI/2) * 12;
+    // Position signal lamps right on the West/Main and Main/Roxbury corners
+    let lx = sx + Math.cos(a.angle + Math.PI/2) * 12;
+    let ly = sy + Math.sin(a.angle + Math.PI/2) * 12;
+    if (a.id === "west") {
+      lx = cx - 14;
+      ly = yBottom + 13; // Corner of West St & Main St
+    } else if (a.id === "main") {
+      lx = cx + 14;
+      ly = yBottom + 13; // Corner of Main St & Roxbury St
+    }
 
     if (a.phase === -1 && !a.closed) {
       // Non-flashing Yield triangle road sign for Court St & Washington St
       drawYieldSign(lx, ly);
     } else {
-      // Signal lamp dot beside the stop line for signalized approaches
+      // Signal lamp dot beside the stop line / corner for signalized approaches
       let lampColor = "#22c55e";
       if (a.closed || sig === "red") lampColor = "#ef4444";
       else if (sig === "yellow") lampColor = "#facc15";
@@ -327,7 +345,7 @@ function step() {
     }
   }
 
-  // Northwest inner-circle perimeter signal (opposite upper/north side of West St, synced with Main St Phase 0)
+  // Northwest inner-circle perimeter signal (synced with Main St Phase 0)
   const cSig = getSignalState(circleSignal, nowMs);
   const csx = cx + Math.cos(circleSignal.angle) * rCircle;
   const csy = cy + Math.sin(circleSignal.angle) * rCircle;
@@ -342,7 +360,6 @@ function step() {
   ctx.stroke();
   ctx.restore();
 
-  // Place signal lamp dot on the perimeter of the inner green island
   const clx = cx + Math.cos(circleSignal.angle) * innerRadius;
   const cly = cy + Math.sin(circleSignal.angle) * innerRadius;
   let cLampColor = "#22c55e";
@@ -358,10 +375,10 @@ function step() {
   ctx.fillStyle = "#cbd5e1";
   ctx.font = "12px system-ui";
   ctx.fillText("Main St", cx + 16, 462);
-  ctx.fillText("West St", 12, cy - 16);
-  ctx.fillText("Court St", 128, 22);
-  ctx.fillText("Washington St", 386, 22);
-  ctx.fillText("Roxbury St", 482, cy - 16);
+  ctx.fillText("West St", 12, yBottom - 16);
+  ctx.fillText("Court St", 56, 24);
+  ctx.fillText("Washington St", 448, 24);
+  ctx.fillText("Roxbury St", 482, yBottom - 16);
 
   const minGapPx = weatherState.precipIn > 0 ? 23 : 18;
   const minCircleRad = minGapPx / rCircle;
@@ -408,9 +425,19 @@ function step() {
 
       veh.t += stepPx / len;
       if (veh.t >= 1) {
-        veh.state = "circle";
-        veh.t = 0;
-        veh.circleAngle = veh.app.entryAngle;
+        // Direct corner turns: West -> Main (immediate right) & Main -> Roxbury (immediate right)
+        // Plus straight east-west through-shot: West -> Roxbury
+        if (
+          (veh.app.id === "west" && (veh.exit.id === "main" || veh.exit.id === "roxbury")) ||
+          (veh.app.id === "main" && veh.exit.id === "roxbury")
+        ) {
+          veh.state = "out";
+          veh.t = 0;
+        } else {
+          veh.state = "circle";
+          veh.t = 0;
+          veh.circleAngle = veh.app.entryAngle;
+        }
       }
       const x = veh.app.x1 + (veh.app.x2 - veh.app.x1) * veh.t + Math.cos(veh.app.angle + Math.PI/2) * 5;
       const y = veh.app.y1 + (veh.app.y2 - veh.app.y1) * veh.t + Math.sin(veh.app.angle + Math.PI/2) * 5;
@@ -433,7 +460,7 @@ function step() {
         stepRad *= gapRatio;
       }
 
-      // Obey northwest inner-circle signal (opposite upper West St) when Phase 0 is Red/Yellow
+      // Obey northwest inner-circle signal when Phase 0 is Red/Yellow
       const distToCircleStop = normalizePosAngle(veh.circleAngle - circleSignal.angle);
       const mustStopAtCircleSig = (cSig === "red" || (cSig === "yellow" && distToCircleStop > 0.04));
       if (mustStopAtCircleSig && distToCircleStop > 0 && distToCircleStop < 0.22) {
