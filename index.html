@@ -67,7 +67,7 @@ for (const a of approaches) {
   a.entryAngle = a.id === "roxbury" ? Math.atan2(yLower - cy, 27) : Math.atan2(a.y2 - cy, a.x2 - cx);
   ctx.lineWidth = 16;
   ctx.beginPath();
-  ctx.moveTo(cx + 27, yLower);
+  ctx.moveTo(cx + 10, yLower);
   ctx.lineTo(cx + 48, yLower);
   ctx.stroke();
 }
