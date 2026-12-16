@@ -271,6 +271,7 @@ function step() {
 
   // Clean schematic road surface
   ctx.strokeStyle = "#334155";
+  ctx.fillStyle = "#334155";
   for (const a of approaches) {
     ctx.lineWidth = a.width;
     ctx.beginPath();
@@ -282,6 +283,23 @@ function step() {
   ctx.beginPath();
   ctx.arc(cx, cy, rCircle, 0, Math.PI * 2);
   ctx.stroke();
+
+  // Chamfer the acute north corners where West St and Roxbury St meet the circle
+  ctx.beginPath();
+  ctx.moveTo(cx - 63, cy + 16);
+  ctx.lineTo(cx - 82, yLower - 8);
+  ctx.lineTo(cx - 44, yLower - 8);
+  ctx.lineTo(cx - 54, cy + 20);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.moveTo(cx + 63, cy + 16);
+  ctx.lineTo(cx + 82, yLower - 8);
+  ctx.lineTo(cx + 44, yLower - 8);
+  ctx.lineTo(cx + 54, cy + 20);
+  ctx.closePath();
+  ctx.fill();
 
   // Center green island
   const innerRadius = rCircle - 14;
