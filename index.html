@@ -48,14 +48,14 @@
 const canvas = document.getElementById("sim");
 const ctx = canvas.getContext("2d");
 const cx = 280, cy = 220, rCircle = 54;
-const yLower = cy + 31; // 251: lower east-west horizontal chord meeting circle at ~7:30 and ~4:30
+const yLower = cy + 47; // 267: horizontal east-west line meeting circle at ~6:30 (cx - 27) and ~5:30 (cx + 27)
 
 const approaches = [
-  { id: "main", label: "Main St", x1: cx, y1: 480, x2: cx, y2: cy + rCircle, speed: 25, closed: false, weight: 0.31, phase: 0, width: 38, laneOffset: 9 },
-  { id: "west", label: "West St", x1: 0, y1: yLower, x2: cx - 44, y2: yLower, speed: 25, closed: false, weight: 0.27, phase: 1, width: 22, laneOffset: 5 },
+  { id: "main", label: "Main St", x1: cx, y1: 480, x2: cx, y2: cy + rCircle, speed: 25, closed: false, weight: 0.31, phase: 0, width: 28, laneOffset: 7 },
+  { id: "west", label: "West St", x1: 0, y1: yLower, x2: cx - 27, y2: yLower, speed: 25, closed: false, weight: 0.27, phase: 1, width: 22, laneOffset: 5 },
   { id: "court", label: "Court St", x1: 120, y1: 0, x2: cx - 38, y2: cy - 38, speed: 25, closed: false, weight: 0.17, phase: -1, width: 22, laneOffset: 5 },
   { id: "washington", label: "Washington St", x1: 440, y1: 0, x2: cx + 38, y2: cy - 38, speed: 25, closed: false, weight: 0.11, phase: -1, width: 22, laneOffset: 5 },
-  { id: "roxbury", label: "Roxbury St", x1: 560, y1: yLower, x2: cx + 44, y2: yLower, speed: 25, closed: false, weight: 0.14, phase: 1, width: 22, laneOffset: 5 }
+  { id: "roxbury", label: "Roxbury St", x1: 560, y1: yLower, x2: cx + 27, y2: yLower, speed: 25, closed: false, weight: 0.14, phase: 1, width: 22, laneOffset: 5 }
 ];
 
 // Northwest inner-island perimeter signal (~9:30 o'clock, synced on Phase 0 with Main St)
@@ -159,7 +159,7 @@ async function pollLiveStatus() {
 }
 
 // 75-second 2-phase signal cycle (6 AM - 11 PM):
-// Phase 0: Main St & NW Inner-Circle Signal (40s) | Phase 1: West St & Roxbury St (35s) | Court & Washington: Yield-only
+// Phase 0: Main St & NW Inner-Circle Signal (40s) | Phase 1: West St (~6:30) & Roxbury St (~5:30) (35s)
 function getSignalState(approachOrSignal, nowMs) {
   if (approachOrSignal.phase === -1) {
     return "yield";
@@ -300,7 +300,7 @@ function step() {
     const sy = a.y1 + (a.y2 - a.y1) * ratio + Math.sin(a.angle + Math.PI/2) * a.laneOffset;
 
     // White stop/yield line across incoming lane
-    const halfBar = a.id === "main" ? 7 : 4;
+    const halfBar = a.id === "main" ? 6 : 4;
     ctx.save();
     ctx.translate(sx, sy);
     ctx.rotate(a.angle);
@@ -312,7 +312,7 @@ function step() {
     ctx.stroke();
     ctx.restore();
 
-    const sideOffset = a.id === "main" ? 16 : 12;
+    const sideOffset = a.id === "main" ? 13 : 12;
     const lx = sx + Math.cos(a.angle + Math.PI/2) * sideOffset;
     const ly = sy + Math.sin(a.angle + Math.PI/2) * sideOffset;
 
@@ -365,7 +365,7 @@ function step() {
 
   ctx.fillStyle = "#cbd5e1";
   ctx.font = "12px system-ui";
-  ctx.fillText("Main St", cx + 25, 462);
+  ctx.fillText("Main St", cx + 20, 462);
   ctx.fillText("West St", 12, yLower - 16);
   ctx.fillText("Court St", 56, 24);
   ctx.fillText("Washington St", 448, 24);
