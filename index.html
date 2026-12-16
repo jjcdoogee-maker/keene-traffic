@@ -55,16 +55,21 @@ const approaches = [
   { id: "west", label: "West St", x1: 0, y1: yLower, x2: cx - 27, y2: yLower, speed: 25, closed: false, weight: 0.27, phase: 1, width: 16, laneOffset: 4 },
   { id: "court", label: "Court St", x1: 120, y1: 0, x2: cx - 38, y2: cy - 38, speed: 25, closed: false, weight: 0.17, phase: -1, width: 16, laneOffset: 4 },
   { id: "washington", label: "Washington St", x1: 440, y1: 0, x2: cx + 38, y2: cy - 38, speed: 25, closed: false, weight: 0.11, phase: -1, width: 16, laneOffset: 4 },
-  { id: "roxbury", label: "Roxbury St", x1: 560, y1: yLower, x2: cx + 27, y2: yLower, speed: 25, closed: false, weight: 0.14, phase: 1, width: 16, laneOffset: 4 }
+  { id: "roxbury", label: "Roxbury St", x1: 560, y1: yLower, x2: cx + 48, y2: yLower, speed: 25, closed: false, weight: 0.14, phase: 1, width: 16, laneOffset: 4 }
 ];
 
-// Northwest inner-island perimeter signal (~9:30 o'clock, synced on Phase 0 with Main St)
-const circleSignal = { phase: 0, angle: -2.85 };
+// Southwest inner-island perimeter signal (8 o'clock = 2.62 rad, synced on Phase 0 with Main St)
+const circleSignal = { phase: 0, angle: 2.62 };
 
 for (const a of approaches) {
   a.len = Math.hypot(a.x2 - a.x1, a.y2 - a.y1);
   a.angle = Math.atan2(a.y2 - a.y1, a.x2 - a.x1);
-  a.entryAngle = Math.atan2(a.y2 - cy, a.x2 - cx);
+  a.entryAngle = a.id === "roxbury" ? Math.atan2(yLower - cy, 27) : Math.atan2(a.y2 - cy, a.x2 - cx);
+  ctx.lineWidth = 16;
+  ctx.beginPath();
+  ctx.moveTo(cx + 27, yLower);
+  ctx.lineTo(cx + 48, yLower);
+  ctx.stroke();
 }
 
 // Keene, NH hourly baseline spawn rates (00:00 - 23:00) scaled to NHDOT small-city arterial distribution
