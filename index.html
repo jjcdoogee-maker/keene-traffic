@@ -50,14 +50,14 @@ const ctx = canvas.getContext("2d");
 const cx = 280, cy = 220, rCircle = 54;
 
 const approaches = [
-  { id: "main", label: "Main St", x1: cx, y1: 480, x2: cx, y2: cy + rCircle, speed: 25, closed: false, weight: 0.31, phase: 0, width: 44, laneOffset: 11 },
-  { id: "west", label: "West St", x1: 0, y1: cy, x2: cx - rCircle, y2: cy, speed: 25, closed: false, weight: 0.27, phase: 1, width: 22, laneOffset: 5 },
+  { id: "main", label: "Main St", x1: cx, y1: 480, x2: cx, y2: cy + rCircle, speed: 25, closed: false, weight: 0.31, phase: 0, width: 34, laneOffset: 8 },
+  { id: "west", label: "West St", x1: 95, y1: 480, x2: cx - 31, y2: cy + 44, speed: 25, closed: false, weight: 0.27, phase: 1, width: 22, laneOffset: 5 },
   { id: "court", label: "Court St", x1: 120, y1: 0, x2: cx - 38, y2: cy - 38, speed: 25, closed: false, weight: 0.17, phase: -1, width: 22, laneOffset: 5 },
   { id: "washington", label: "Washington St", x1: 440, y1: 0, x2: cx + 38, y2: cy - 38, speed: 25, closed: false, weight: 0.11, phase: -1, width: 22, laneOffset: 5 },
-  { id: "roxbury", label: "Roxbury St", x1: 560, y1: cy, x2: cx + rCircle, y2: cy, speed: 25, closed: false, weight: 0.14, phase: 1, width: 22, laneOffset: 5 }
+  { id: "roxbury", label: "Roxbury St", x1: 465, y1: 480, x2: cx + 31, y2: cy + 44, speed: 25, closed: false, weight: 0.14, phase: 1, width: 22, laneOffset: 5 }
 ];
 
-// Northwest inner-island perimeter signal (opposite upper/north side of West St, synced on Phase 0 with Main St)
+// Northwest inner-island perimeter signal (~9:30 o'clock, synced on Phase 0 with Main St)
 const circleSignal = { phase: 0, angle: -2.85 };
 
 for (const a of approaches) {
@@ -158,7 +158,7 @@ async function pollLiveStatus() {
 }
 
 // 75-second 2-phase signal cycle (6 AM - 11 PM):
-// Phase 0: Main St & NW Inner-Circle Signal (40s) | Phase 1: West St & Roxbury St (35s) | Court & Washington: Yield-only
+// Phase 0: Main St & NW Inner-Circle Signal (40s) | Phase 1: West St (~7:00) & Roxbury St (~5:00) (35s)
 function getSignalState(approachOrSignal, nowMs) {
   if (approachOrSignal.phase === -1) {
     return "yield";
@@ -268,7 +268,7 @@ function step() {
 
   ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-  // Keep clean schematic road color unchanged
+  // Clean schematic road surface
   ctx.strokeStyle = "#334155";
   for (const a of approaches) {
     ctx.lineWidth = a.width;
@@ -299,7 +299,7 @@ function step() {
     const sy = a.y1 + (a.y2 - a.y1) * ratio + Math.sin(a.angle + Math.PI/2) * a.laneOffset;
 
     // White stop/yield line across incoming lane
-    const halfBar = a.id === "main" ? 8 : 4;
+    const halfBar = a.id === "main" ? 7 : 4;
     ctx.save();
     ctx.translate(sx, sy);
     ctx.rotate(a.angle);
@@ -311,7 +311,7 @@ function step() {
     ctx.stroke();
     ctx.restore();
 
-    const sideOffset = a.id === "main" ? 18 : 12;
+    const sideOffset = a.id === "main" ? 15 : 12;
     const lx = sx + Math.cos(a.angle + Math.PI/2) * sideOffset;
     const ly = sy + Math.sin(a.angle + Math.PI/2) * sideOffset;
 
@@ -335,7 +335,7 @@ function step() {
     }
   }
 
-  // Northwest inner-circle perimeter signal (opposite upper/north side of West St, synced with Main St Phase 0)
+  // Northwest inner-circle perimeter signal (synced with Main St Phase 0)
   const cSig = getSignalState(circleSignal, nowMs);
   const csx = cx + Math.cos(circleSignal.angle) * rCircle;
   const csy = cy + Math.sin(circleSignal.angle) * rCircle;
@@ -364,11 +364,11 @@ function step() {
 
   ctx.fillStyle = "#cbd5e1";
   ctx.font = "12px system-ui";
-  ctx.fillText("Main St", cx + 28, 462);
-  ctx.fillText("West St", 12, cy - 16);
+  ctx.fillText("Main St", cx + 22, 464);
+  ctx.fillText("West St", 42, 464);
   ctx.fillText("Court St", 56, 24);
   ctx.fillText("Washington St", 448, 24);
-  ctx.fillText("Roxbury St", 482, cy - 16);
+  ctx.fillText("Roxbury St", 482, 464);
 
   const minGapPx = weatherState.precipIn > 0 ? 23 : 18;
   const minCircleRad = minGapPx / rCircle;
@@ -441,7 +441,7 @@ function step() {
         stepRad *= gapRatio;
       }
 
-      // Obey northwest inner-circle signal (opposite upper West St) when Phase 0 is Red/Yellow
+      // Obey northwest inner-circle signal when Phase 0 is Red/Yellow
       const distToCircleStop = normalizePosAngle(veh.circleAngle - circleSignal.angle);
       const mustStopAtCircleSig = (cSig === "red" || (cSig === "yellow" && distToCircleStop > 0.04));
       if (mustStopAtCircleSig && distToCircleStop > 0 && distToCircleStop < 0.22) {
