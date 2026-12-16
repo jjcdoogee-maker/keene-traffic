@@ -284,20 +284,20 @@ function step() {
   ctx.arc(cx, cy, rCircle, 0, Math.PI * 2);
   ctx.stroke();
 
-  // Chamfer the acute north corners where West St and Roxbury St meet the circle
+  // Half-size north-corner chamfers for West St and Roxbury St
   ctx.beginPath();
-  ctx.moveTo(cx - 63, cy + 16);
-  ctx.lineTo(cx - 82, yLower - 8);
+  ctx.moveTo(cx - 56, cy + 28);
+  ctx.lineTo(cx - 64, yLower - 8);
   ctx.lineTo(cx - 44, yLower - 8);
-  ctx.lineTo(cx - 54, cy + 20);
+  ctx.lineTo(cx - 50, cy + 31);
   ctx.closePath();
   ctx.fill();
 
   ctx.beginPath();
-  ctx.moveTo(cx + 63, cy + 16);
-  ctx.lineTo(cx + 82, yLower - 8);
+  ctx.moveTo(cx + 56, cy + 28);
+  ctx.lineTo(cx + 64, yLower - 8);
   ctx.lineTo(cx + 44, yLower - 8);
-  ctx.lineTo(cx + 54, cy + 20);
+  ctx.lineTo(cx + 50, cy + 31);
   ctx.closePath();
   ctx.fill();
 
