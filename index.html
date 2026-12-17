@@ -335,7 +335,7 @@ function step() {
     ctx.stroke();
     ctx.restore();
 
-    const sideOffset = a.id === "main" ? 14 : (a.phase === -1 ? 10 : 15);
+    const sideOffset = a.id === "main" ? 14 : (a.phase === -1 ? 15 : 10);
     const lx = sx + Math.cos(a.angle + Math.PI/2) * sideOffset;
     const ly = sy + Math.sin(a.angle + Math.PI/2) * sideOffset;
 
