@@ -1,10 +1,10 @@
 {
-  "updated_utc": "2026-12-17T02:30:21Z",
+  "updated_utc": "2026-12-17T02:45:12Z",
   "construction_active": false,
   "weather": {
     "temp_f": 31,
     "precip_in": 0.0,
-    "wind_mph": 14
+    "wind_mph": 15
   },
   "corridors": {
     "main": {
